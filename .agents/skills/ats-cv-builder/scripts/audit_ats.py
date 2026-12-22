@@ -46,6 +46,11 @@ CANONICAL_HEADINGS_EN = {
     "professional experience",
     "work experience",
     "employment history",
+    "internships",
+    "internships & practical experience",
+    "practical experience",
+    "clinical experience",
+    "clinical rotations",
     "projects",
     "key projects",
     "selected projects",
@@ -55,6 +60,8 @@ CANONICAL_HEADINGS_EN = {
     "education",
     "certifications",
     "licenses & certifications",
+    "courses",
+    "courses & workshops",
     "training",
     "languages",
     "volunteer experience",
@@ -69,6 +76,10 @@ CANONICAL_HEADINGS_AR = {
     "نبذة مهنية",
     "الخبرات العملية",
     "الخبرة العملية",
+    "التدريب العملي",
+    "التدريب العملي والسريري",
+    "التدريب السريري",
+    "سنة الامتياز",
     "المشاريع",
     "المهارات",
     "المهارات التقنية",
@@ -76,6 +87,8 @@ CANONICAL_HEADINGS_AR = {
     "المؤهلات العلمية",
     "الشهادات",
     "الشهادات المهنية",
+    "الدورات التدريبية",
+    "الدورات وورش العمل",
     "اللغات",
     "العمل التطوعي",
     "الجوائز والإنجازات",
@@ -187,7 +200,7 @@ def inspect_pdf(path: Path, target_pages: int | None, render_dir: Path | None) -
     if target_pages is not None and page_count != target_pages:
         results.append(CheckResult("FAIL", "Page Count", f"PDF has {page_count} page(s), expected {target_pages}. Last page fill: {fill_ratio * 100:.0f}%."))
     elif page_count > 1 and fill_ratio < 0.45:
-        results.append(CheckResult("WARN", "Page Count & Overflow", f"PDF spans {page_count} pages, but page {page_count} is only {fill_ratio * 100:.0f}% full (orphan spill). Tighten to {page_count - 1} page(s) or expand cleanly."))
+        results.append(CheckResult("WARN", "Page Count & Overflow", f"PDF spans {page_count} pages, but page {page_count} is only {fill_ratio * 100:.0f}% full (orphan spill). Adjust spacing, margins, or font size to fit {page_count - 1} page(s)—never add or inflate content."))
     elif page_count > 2:
         results.append(CheckResult("WARN", "Page Count", f"PDF is {page_count} pages. Ensure this is an executive/academic CV; most ATS CVs should be 1–2 pages."))
     elif fill_ratio > 0.96:
@@ -447,6 +460,40 @@ def run_content_and_unicode_checks(path: Path, full_text: str, uris: list[str]) 
         results.append(CheckResult("WARN", "Anti-AI-Slop Check", f"Found overused cliché/buzzword(s): {', '.join(sorted(set(slop_found)))}. Replace with concrete evidence."))
     else:
         results.append(CheckResult("PASS", "Anti-AI-Slop Check", "Zero banned AI-slop clichés detected."))
+
+    # 11. Vague headline & cross-section phrase repetition check (runs even without --jd)
+    vague_hl = re.findall(r"\b(?:nursing|engineering|medical|business|tech|software|job)\s+candidate\b|\bjob\s+seeker\b|\baspiring\s+[a-z]+\b", full_text, re.IGNORECASE)
+    if vague_hl:
+        results.append(CheckResult("WARN", "Headline Specificity", f"Found vague placeholder title(s): {', '.join(sorted(set(vague_hl)))}. State concrete role or student status."))
+
+    # Detect repeated 2-word prose phrases appearing 3+ times (strip URLs/emails and split on punctuation/list separators)
+    ignore_repeat_tokens = STOPWORDS | {
+        "saudi", "arabia", "riyadh", "jeddah", "dammam", "makkah", "madinah", "khobar",
+        "united", "states", "kingdom", "arab", "emirates", "dubai", "dhabi", "qatar", "doha",
+        "london", "york", "francisco", "canada", "toronto", "germany", "france",
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+        "present", "expected", "gpa", "bachelor", "science", "university", "example",
+    }
+    prose_only = EMAIL_RE.sub(" ", full_text)
+    prose_only = VISIBLE_URL_RE.sub(" ", prose_only)
+    bigrams: Counter[str] = Counter()
+    for clause in re.split(r"[,;\n|•–—:()]+", prose_only):
+        toks = [w.lower() for w in re.findall(r"[A-Za-z][A-Za-z0-9.+\-]{2,}", clause)]
+        for i in range(len(toks) - 1):
+            w1, w2 = toks[i].strip("."), toks[i + 1].strip(".")
+            if len(w1) >= 3 and len(w2) >= 3 and w1 not in ignore_repeat_tokens and w2 not in ignore_repeat_tokens:
+                bigrams[f"{w1} {w2}"] += 1
+    repeated_phrases = [(ph, cnt) for ph, cnt in bigrams.most_common(5) if cnt >= 4]
+    if repeated_phrases:
+        results.append(
+            CheckResult(
+                "WARN",
+                "Cross-Section Phrase Repetition",
+                f"Repeated phrase(s) 4+ times: {', '.join(f'{ph} ({c}x)' for ph, c in repeated_phrases)}. Avoid echoing the same phrases across Summary, Skills, and Courses.",
+            )
+        )
+    else:
+        results.append(CheckResult("PASS", "Cross-Section Phrase Repetition", "No repeated multi-word phrases (≥ 4x) detected across sections."))
 
     return results
 

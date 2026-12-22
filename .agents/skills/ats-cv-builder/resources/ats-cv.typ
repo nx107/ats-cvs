@@ -23,10 +23,12 @@
 #let default-titles-en = (
   summary: "PROFESSIONAL SUMMARY",
   experience: "PROFESSIONAL EXPERIENCE",
+  internships: "INTERNSHIPS & PRACTICAL EXPERIENCE",
   projects: "PROJECTS",
   skills: "TECHNICAL SKILLS",
   education: "EDUCATION",
   certifications: "CERTIFICATIONS",
+  courses: "COURSES & WORKSHOPS",
   languages: "LANGUAGES",
   volunteer: "VOLUNTEER EXPERIENCE",
   awards: "AWARDS & ACHIEVEMENTS",
@@ -37,10 +39,12 @@
 #let default-titles-ar = (
   summary: "الملخص المهني",
   experience: "الخبرات العملية",
+  internships: "التدريب العملي والسريري",
   projects: "المشاريع",
   skills: "المهارات",
   education: "التعليم",
   certifications: "الشهادات المهنية",
+  courses: "الدورات التدريبية",
   languages: "اللغات",
   volunteer: "العمل التطوعي",
   awards: "الجوائز والإنجازات",
@@ -98,12 +102,12 @@
 
 // Section Heading (Single-column paragraph + thin bottom rule; zero tables)
 #let render-heading(title) = {
-  v(0.75em)
+  v(1.15em)
   block(
     width: 100%,
-    below: 0.48em,
+    below: 0.65em,
     stroke: (bottom: 0.75pt + rgb("#333333")),
-    inset: (bottom: 3pt),
+    inset: (bottom: 3.5pt),
     text(size: 11.2pt, weight: "bold", tracking: if is-ar { 0pt } else { 0.35pt }, title),
   )
 }
@@ -111,9 +115,9 @@
 // Single-line Start/End Header (Zero tables; isolated boxes prevent RTL BiDi mixing)
 #let split-line(left-content, right-content) = {
   if right-content != "" {
-    block(width: 100%, below: if is-ar { 0.36em } else { 0.28em })[#box[#left-content] #h(1fr) #box[#right-content]]
+    block(width: 100%, below: if is-ar { 0.42em } else { 0.34em })[#box[#left-content] #h(1fr) #box[#right-content]]
   } else {
-    block(width: 100%, below: if is-ar { 0.36em } else { 0.28em })[#left-content]
+    block(width: 100%, below: if is-ar { 0.42em } else { 0.34em })[#left-content]
   }
 }
 
@@ -136,12 +140,12 @@
 #let email = contact.at("email", default: "")
 #let links = contact.at("links", default: ())
 
-#block(width: 100%, below: 0.34em)[
+#block(width: 100%, below: 0.55em)[
   #text(size: 20pt, weight: "bold", if is-ar { full-name } else { upper(full-name) })
 ]
 
 #if headline != "" [
-  #block(width: 100%, below: 0.36em)[
+  #block(width: 100%, below: 0.48em)[
     #text(size: 11.2pt, weight: "semibold", fill: rgb("#222222"), headline)
   ]
 ]
@@ -153,7 +157,7 @@
 #if email != "" { line1-items.push([#box(link("mailto:" + email)[#text(dir: ltr, email)])]) }
 
 #if line1-items.len() > 0 [
-  #block(width: 100%, below: 0.28em)[
+  #block(width: 100%, below: if links.len() > 0 { 0.34em } else { 0.65em })[
     #text(size: 9.6pt, line1-items.join([ | ]))
   ]
 ]
@@ -172,7 +176,7 @@
 }
 
 #if line2-items.len() > 0 [
-  #block(width: 100%, below: 0.32em)[
+  #block(width: 100%, below: 0.65em)[
     #text(size: 9.6pt, line2-items.join([ | ]))
   ]
 ]
@@ -192,7 +196,7 @@
   if items.len() > 0 {
     render-heading(section-title("experience"))
     for (idx, role) in items.enumerate() {
-      if idx > 0 { v(0.45em) }
+      if idx > 0 { v(0.65em) }
       let d = date-range(role.at("start_date", default: ""), role.at("end_date", default: ""))
       split-line(
         text(weight: "bold", role.at("title", default: "")),
@@ -205,6 +209,35 @@
         block(width: 100%, below: if is-ar { 0.42em } else { 0.34em })[#text(style: if is-ar { "normal" } else { "italic" }, size: 9.8pt, sub)]
       }
       for b in role.at("bullets", default: ()) {
+        list.item(b)
+      }
+    }
+  }
+}
+
+#let render-internships() = {
+  let items = data.at("internships", default: ())
+  if items.len() > 0 {
+    render-heading(section-title("internships"))
+    for (idx, item) in items.enumerate() {
+      if idx > 0 { v(0.65em) }
+      let d = date-range(item.at("start_date", default: ""), item.at("end_date", default: ""))
+      split-line(
+        text(weight: "bold", item.at("title", default: "")),
+        text(size: 9.6pt, d),
+      )
+      let org = item.at("organization", default: "")
+      let dept = item.at("department", default: "")
+      let loc = item.at("location", default: "")
+      let hrs = item.at("hours", default: "")
+      let sub-parts = ()
+      if org != "" { sub-parts.push(if dept != "" { org + " (" + dept + ")" } else { org }) }
+      if loc != "" { sub-parts.push(loc) }
+      if hrs != "" { sub-parts.push(hrs) }
+      if sub-parts.len() > 0 {
+        block(width: 100%, below: if is-ar { 0.42em } else { 0.34em })[#text(style: if is-ar { "normal" } else { "italic" }, size: 9.8pt, sub-parts.join(" – "))]
+      }
+      for b in item.at("bullets", default: ()) {
         list.item(b)
       }
     }
@@ -319,6 +352,28 @@
   }
 }
 
+#let render-courses() = {
+  let items = data.at("courses", default: ())
+  if items.len() > 0 {
+    render-heading(section-title("courses"))
+    for c in items {
+      let left = [
+        #text(weight: "bold", c.at("name", default: ""))
+        #if c.at("provider", default: "") != "" [ – #c.at("provider") ]
+        #if c.at("duration", default: "") != "" [ (#c.at("duration")) ]
+      ]
+      split-line(left, text(size: 9.6pt, c.at("date", default: "")))
+      let u = c.at("url", default: "")
+      let ulbl = c.at("url_label", default: u)
+      if ulbl != "" {
+        block(width: 100%, below: 0.32em)[
+          #text(size: 9.3pt, if u != "" { link(u)[#text(dir: ltr, ulbl)] } else { text(dir: ltr, ulbl) })
+        ]
+      }
+    }
+  }
+}
+
 #let render-languages() = {
   let items = data.at("languages", default: ())
   if items.len() > 0 {
@@ -410,10 +465,12 @@
 #let default-order = (
   "summary",
   "experience",
+  "internships",
   "projects",
   "skills",
   "education",
   "certifications",
+  "courses",
   "languages",
   "volunteer",
   "awards",
@@ -426,10 +483,12 @@
 #for sec in order {
   if sec == "summary" { render-summary() }
   else if sec == "experience" { render-experience() }
+  else if sec == "internships" { render-internships() }
   else if sec == "projects" { render-projects() }
   else if sec == "skills" { render-skills() }
   else if sec == "education" { render-education() }
   else if sec == "certifications" { render-certifications() }
+  else if sec == "courses" { render-courses() }
   else if sec == "languages" { render-languages() }
   else if sec == "volunteer" { render-volunteer() }
   else if sec == "awards" { render-awards() }

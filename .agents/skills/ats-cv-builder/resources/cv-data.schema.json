@@ -23,6 +23,11 @@
         "font_size_pt": { "type": "number", "minimum": 9.5, "maximum": 12.0, "default": 10.5 },
         "margin_mm": { "type": "number", "minimum": 12.0, "maximum": 22.0, "default": 15.0 },
         "line_spacing": { "type": "number", "minimum": 1.0, "maximum": 1.25, "default": 1.12 },
+        "target_type": {
+          "type": "string",
+          "enum": ["job", "internship", "course", "general"],
+          "default": "job"
+        },
         "target_role": { "type": "string" },
         "section_order": {
           "type": "array",
@@ -31,10 +36,12 @@
             "enum": [
               "summary",
               "experience",
+              "internships",
               "projects",
               "skills",
               "education",
               "certifications",
+              "courses",
               "languages",
               "volunteer",
               "awards",
@@ -91,6 +98,24 @@
         }
       }
     },
+    "internships": {
+      "type": "array",
+      "description": "Internships, clinical rotations, hospital/lab practicums, and co-op placements.",
+      "items": {
+        "type": "object",
+        "required": ["title", "organization", "start_date", "end_date", "bullets"],
+        "properties": {
+          "title": { "type": "string" },
+          "organization": { "type": "string" },
+          "department": { "type": "string" },
+          "location": { "type": "string" },
+          "start_date": { "type": "string", "description": "Standard MMM YYYY format" },
+          "end_date": { "type": "string", "description": "Standard MMM YYYY or Present" },
+          "hours": { "type": "string", "description": "Optional supervised hours, e.g., 240 clinical hours" },
+          "bullets": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+        }
+      }
+    },
     "projects": {
       "type": "array",
       "items": {
@@ -123,12 +148,12 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["degree", "institution"],
+        "required": ["degree", "institution", "graduation_date"],
         "properties": {
           "degree": { "type": "string" },
           "institution": { "type": "string" },
           "location": { "type": "string" },
-          "graduation_date": { "type": "string", "description": "e.g., Jun 2024, Expected Jun 2027, or In Progress" },
+          "graduation_date": { "type": "string", "minLength": 2, "description": "Required. e.g., Jun 2024, Expected Jun 2027, or In Progress" },
           "gpa": { "type": "string" },
           "honors": { "type": "string" },
           "coursework": { "type": "array", "items": { "type": "string" } }
@@ -139,13 +164,29 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "issuer"],
+        "required": ["name", "issuer", "date"],
         "properties": {
           "name": { "type": "string" },
           "issuer": { "type": "string" },
-          "date": { "type": "string" },
+          "date": { "type": "string", "description": "Standard MMM YYYY format" },
           "expiry": { "type": "string" },
           "credential_id": { "type": "string" },
+          "url": { "type": "string" },
+          "url_label": { "type": "string" }
+        }
+      }
+    },
+    "courses": {
+      "type": "array",
+      "description": "Completed courses and workshops (kept distinct from formal certifications and clinical/practical experience).",
+      "items": {
+        "type": "object",
+        "required": ["name", "provider", "date"],
+        "properties": {
+          "name": { "type": "string" },
+          "provider": { "type": "string", "description": "Issuing institution, university, hospital, or platform" },
+          "date": { "type": "string", "description": "Standard MMM YYYY format" },
+          "duration": { "type": "string", "description": "Optional, e.g., 12 hours" },
           "url": { "type": "string" },
           "url_label": { "type": "string" }
         }

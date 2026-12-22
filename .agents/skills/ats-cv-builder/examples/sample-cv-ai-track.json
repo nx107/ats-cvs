@@ -6,9 +6,9 @@
     "target_pages": 1,
     "region": "ksa_gcc",
     "font_family": "Arial",
-    "font_size_pt": 10.0,
-    "margin_mm": 14.5,
-    "line_spacing": 1.12,
+    "font_size_pt": 9.8,
+    "margin_mm": 13.0,
+    "line_spacing": 1.10,
     "target_role": "Arabic AI Evaluation & LLM Operations Specialist",
     "section_order": [
       "summary",
@@ -100,7 +100,7 @@
         "Deployed local models behind OpenAI-compatible REST API endpoints to support reproducible automated evaluation pipelines.",
         "Measured inference throughput (tokens/sec), VRAM utilization, and latency across quantization levels and concurrent request loads."
       ],
-      "technologies": ["Ubuntu", "AMD ROCm", "llama.cpp", "REST APIs", "GPU Benchmarking"]
+      "technologies": ["Ubuntu", "ROCm", "llama.cpp", "REST APIs", "GPU Benchmarking"]
     }
   ],
   "experience": [

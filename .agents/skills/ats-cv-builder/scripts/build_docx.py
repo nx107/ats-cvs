@@ -26,10 +26,12 @@ from docx.shared import Inches, Mm, Pt, RGBColor
 DEFAULT_TITLES_EN = {
     "summary": "PROFESSIONAL SUMMARY",
     "experience": "PROFESSIONAL EXPERIENCE",
+    "internships": "INTERNSHIPS & PRACTICAL EXPERIENCE",
     "projects": "PROJECTS",
     "skills": "TECHNICAL SKILLS",
     "education": "EDUCATION",
     "certifications": "CERTIFICATIONS",
+    "courses": "COURSES & WORKSHOPS",
     "languages": "LANGUAGES",
     "volunteer": "VOLUNTEER EXPERIENCE",
     "awards": "AWARDS & ACHIEVEMENTS",
@@ -40,10 +42,12 @@ DEFAULT_TITLES_EN = {
 DEFAULT_TITLES_AR = {
     "summary": "الملخص المهني",
     "experience": "الخبرات العملية",
+    "internships": "التدريب العملي والسريري",
     "projects": "المشاريع",
     "skills": "المهارات",
     "education": "التعليم",
     "certifications": "الشهادات المهنية",
+    "courses": "الدورات التدريبية",
     "languages": "اللغات",
     "volunteer": "العمل التطوعي",
     "awards": "الجوائز والإنجازات",
@@ -54,10 +58,12 @@ DEFAULT_TITLES_AR = {
 DEFAULT_ORDER = [
     "summary",
     "experience",
+    "internships",
     "projects",
     "skills",
     "education",
     "certifications",
+    "courses",
     "languages",
     "volunteer",
     "awards",
@@ -145,7 +151,7 @@ def add_bottom_border(paragraph, color_hex: str = "333333", size_eighths_pt: int
     bottom = OxmlElement("w:bottom")
     bottom.set(qn("w:val"), "single")
     bottom.set(qn("w:sz"), str(size_eighths_pt))
-    bottom.set(qn("w:space"), "2")
+    bottom.set(qn("w:space"), "3")
     bottom.set(qn("w:color"), color_hex)
     p_bdr.append(bottom)
     p_pr.append(p_bdr)
@@ -227,7 +233,7 @@ def build_docx(data: dict, output_path: Path) -> None:
         return p
 
     def add_heading(title: str) -> None:
-        p = make_para(space_before=7.5, space_after=3.5, keep_with_next=True)
+        p = make_para(space_before=11.0, space_after=5.5, keep_with_next=True)
         run = p.add_run(title)
         set_run_font(run, font_name, base_pt + 1.0, bold=True, color=TEXT_DARK, is_rtl=is_rtl)
         add_bottom_border(p)
@@ -261,13 +267,13 @@ def build_docx(data: dict, output_path: Path) -> None:
         set_run_font(r_text, font_name, base_pt, bold=False, is_rtl=is_rtl)
 
     # ================= CONTACT BLOCK (BODY TOP) =================
-    p_name = make_para(space_before=0.0, space_after=1.5, keep_with_next=True)
+    p_name = make_para(space_before=0.0, space_after=5.0, keep_with_next=True)
     r_name = p_name.add_run(full_name if is_ar else full_name.upper())
     set_run_font(r_name, font_name, 20.0, bold=True, color=TEXT_DARK, is_rtl=is_rtl)
 
     headline = str(contact.get("headline", "")).strip()
     if headline:
-        p_hl = make_para(space_before=0.0, space_after=2.5, keep_with_next=True)
+        p_hl = make_para(space_before=0.0, space_after=4.5, keep_with_next=True)
         r_hl = p_hl.add_run(headline)
         set_run_font(r_hl, font_name, base_pt + 1.0, bold=True, color=TEXT_SUB, is_rtl=is_rtl)
 
@@ -276,8 +282,9 @@ def build_docx(data: dict, output_path: Path) -> None:
     work_auth = str(contact.get("work_authorization", "")).strip()
     phone = str(contact.get("phone", "")).strip()
     email = str(contact.get("email", "")).strip()
+    links = contact.get("links", [])
 
-    p_c1 = make_para(space_before=0.0, space_after=1.5)
+    p_c1 = make_para(space_before=0.0, space_after=2.5 if links else 6.0)
     c1_parts: list[tuple[str, str | None]] = []
     if loc:
         c1_parts.append((loc, None))
@@ -299,9 +306,8 @@ def build_docx(data: dict, output_path: Path) -> None:
             set_run_font(r, font_name, base_pt - 0.5, is_rtl=is_rtl)
 
     # Contact line 2: links
-    links = contact.get("links", [])
     if links:
-        p_c2 = make_para(space_before=0.0, space_after=2.5)
+        p_c2 = make_para(space_before=0.0, space_after=6.0)
         for idx, item in enumerate(links):
             lbl = str(item.get("label") or item.get("url") or "").strip()
             href = str(item.get("url") or "").strip()
@@ -336,18 +342,51 @@ def build_docx(data: dict, output_path: Path) -> None:
             add_split_line(
                 [(str(role.get("title", "")).strip(), True, False)],
                 d,
-                space_before=4.0 if idx > 0 else 0.0,
-                space_after=1.0,
+                space_before=6.0 if idx > 0 else 0.0,
+                space_after=1.5,
                 keep_with_next=True,
             )
             comp = str(role.get("company", "")).strip()
             rloc = str(role.get("location", "")).strip()
             sub = f"{comp} – {rloc}" if (comp and rloc) else (comp or rloc)
             if sub:
-                p_sub = make_para(space_before=0.0, space_after=2.0, keep_with_next=True)
+                p_sub = make_para(space_before=0.0, space_after=2.5, keep_with_next=True)
                 r_sub = p_sub.add_run(sub)
                 set_run_font(r_sub, font_name, base_pt - 0.3, italic=(not is_ar), is_rtl=is_rtl)
             for b in role.get("bullets", []):
+                if str(b).strip():
+                    add_bullet(str(b).strip())
+
+    def render_internships() -> None:
+        items = data.get("internships", [])
+        if not items:
+            return
+        add_heading(sec_title("internships"))
+        for idx, item in enumerate(items):
+            d = date_range(item.get("start_date", ""), item.get("end_date", ""))
+            add_split_line(
+                [(str(item.get("title", "")).strip(), True, False)],
+                d,
+                space_before=6.0 if idx > 0 else 0.0,
+                space_after=1.5,
+                keep_with_next=True,
+            )
+            org = str(item.get("organization", "")).strip()
+            dept = str(item.get("department", "")).strip()
+            iloc = str(item.get("location", "")).strip()
+            hrs = str(item.get("hours", "")).strip()
+            parts = []
+            if org:
+                parts.append(f"{org} ({dept})" if dept else org)
+            if iloc:
+                parts.append(iloc)
+            if hrs:
+                parts.append(hrs)
+            if parts:
+                p_sub = make_para(space_before=0.0, space_after=2.5, keep_with_next=True)
+                r_sub = p_sub.add_run(" – ".join(parts))
+                set_run_font(r_sub, font_name, base_pt - 0.3, italic=(not is_ar), is_rtl=is_rtl)
+            for b in item.get("bullets", []):
                 if str(b).strip():
                     add_bullet(str(b).strip())
 
@@ -477,6 +516,30 @@ def build_docx(data: dict, output_path: Path) -> None:
                         r_u = p_m.add_run(ulbl)
                         set_run_font(r_u, font_name, base_pt - 0.6, is_rtl=False)
 
+    def render_courses() -> None:
+        items = data.get("courses", [])
+        if not items:
+            return
+        add_heading(sec_title("courses"))
+        for c in items:
+            runs = [(str(c.get("name", "")).strip(), True, False)]
+            provider = str(c.get("provider", "")).strip()
+            duration = str(c.get("duration", "")).strip()
+            if provider:
+                runs.append((f" – {provider}", False, False))
+            if duration:
+                runs.append((f" ({duration})", False, False))
+            add_split_line(runs, str(c.get("date", "")).strip(), space_before=0.0, space_after=1.5, keep_with_next=False)
+            url = str(c.get("url", "")).strip()
+            ulbl = str(c.get("url_label") or url).strip()
+            if ulbl:
+                p_u = make_para(space_before=0.0, space_after=2.0)
+                if url:
+                    add_hyperlink(p_u, url, ulbl, font_name, base_pt - 0.6)
+                else:
+                    r_u = p_u.add_run(ulbl)
+                    set_run_font(r_u, font_name, base_pt - 0.6, is_rtl=False)
+
     def render_languages() -> None:
         items = data.get("languages", [])
         if not items:
@@ -579,10 +642,12 @@ def build_docx(data: dict, output_path: Path) -> None:
     renderers = {
         "summary": render_summary,
         "experience": render_experience,
+        "internships": render_internships,
         "projects": render_projects,
         "skills": render_skills,
         "education": render_education,
         "certifications": render_certifications,
+        "courses": render_courses,
         "languages": render_languages,
         "volunteer": render_volunteer,
         "awards": render_awards,
@@ -615,6 +680,19 @@ def main() -> int:
     except Exception as exc:
         print(f"ERROR: Failed to parse JSON: {exc}", file=sys.stderr)
         return 2
+
+    headline = str(data.get("contact", {}).get("headline", "")).strip().lower()
+    if headline and any(tok in headline for tok in ("candidate", "job seeker", "aspiring")):
+        print(f"WARNING: Vague headline '{data['contact']['headline']}': use concrete role or student status.", file=sys.stderr)
+    for idx, edu in enumerate(data.get("education", []), start=1):
+        if not str(edu.get("graduation_date", "")).strip():
+            print(f"WARNING: education[{idx}] is missing 'graduation_date' (e.g., 'Expected Jun 2027' or 'In Progress').", file=sys.stderr)
+    for idx, course in enumerate(data.get("courses", []), start=1):
+        if not str(course.get("provider", "")).strip() or not str(course.get("date", "")).strip():
+            print(f"WARNING: courses[{idx}] ('{course.get('name', '')}') is missing provider or date.", file=sys.stderr)
+    for idx, cert in enumerate(data.get("certifications", []), start=1):
+        if not str(cert.get("issuer", "")).strip() or not str(cert.get("date", "")).strip():
+            print(f"WARNING: certifications[{idx}] ('{cert.get('name', '')}') is missing issuer or date.", file=sys.stderr)
 
     build_docx(data, args.output_docx)
     size_kb = args.output_docx.stat().st_size / 1024.0

@@ -119,8 +119,14 @@ Hiring managers in 2026 aggressively probe AI-assisted projects during interview
 - Never stretch employment dates to hide a gap (background checks catch this immediately).
 - Populate recent timeline cleanly with legitimate dated activities: ongoing degree (`Expected...`), independent technical projects (`Jan 2024 – Present`), open-source contributions, verified certifications, or freelance consulting.
 
-### D. Skills Section Discipline
+### D. Skills Section Discipline & Zero Cross-Section Repetition
 - Group hard skills into 3–5 scannable categories (`Category: Skill 1, Skill 2, Skill 3`).
 - Target **10–24 relevant hard skills** (enough for ATS Boolean coverage without looking bloated).
 - Only list skills the candidate can credibly discuss or demonstrate in a live interview.
 - Keep generic soft skills out of the Skills block; prove them in Experience/Project bullets.
+- **Section Boundaries (Zero Repetition):** Never repeat the same skill phrases across Summary, Skills, and Courses. Summary states positioning + target goal; Skills is a compact noun index; Experience/Internships show concrete actions; Courses list title, provider, and date only.
+
+### E. Honest Headlines & Credential Integrity (Students & Healthcare)
+- **Ban vague filler headlines:** Never write `Nursing Candidate`, `Job Seeker`, `Aspiring Engineer`, or `Motivated Graduate`. Use concrete status: `Final-Year B.S. Nursing Student`, `Nursing Intern`, or `B.S. Biology Student`.
+- **Never inflate credential types:** Classroom lectures, webinars, and short courses belong under `COURSES & WORKSHOPS` with their exact provider and date—never relabeled as `"Clinical Training"`, `"Clinical Experience"`, or `"Certifications"`.
+- **Page-Fill Discipline:** If a student CV is legitimately sparse, adjust font size (`10.5–11.5 pt`), line spacing, and margins for visual balance—**never** invent, pad, or repeat content to fill whitespace.

@@ -13,9 +13,9 @@ Guide the user from raw career notes or an existing resume to a verified, job-ta
 ## Trigger & Required Inputs
 Activate this skill whenever the user asks to create a CV, build a Master CV, tailor a resume to a Job Description, rewrite weak bullets, convert a CV between English and Arabic, or audit an existing PDF/DOCX resume for ATS compatibility.
 
-Required inputs (ask concisely only for what is missing):
-1. Target role or Job Description text.
-2. Verified career facts (or existing CV / Master CV file).
+Required inputs (ask in ONE concise grouped batch before writing; if the user says `"skip"`, proceed immediately with only available verified info without blocking or re-asking):
+1. Target type & goal: Job, Internship / Clinical Rotation, or Course / Program Admission (plus posting text if available).
+2. Verified career facts, graduation status/date (for students), any internships or practical/clinical experience, and provider + date for every course/certification.
 3. Target region (`ksa_gcc`, `us_canada`, `eu_uk`, `global`) and CV language (`en` or `ar`).
 
 ## Sequence of Work
@@ -33,7 +33,9 @@ Required inputs (ask concisely only for what is missing):
    - Run `python3 .agents/skills/ats-cv-builder/scripts/audit_ats.py <out.pdf> --jd <jd.txt> --target-pages 1 --dump-text`.
 
 ## Validation & Failure Behavior
-- Require `0 FAIL` on `audit_ats.py` for both PDF and DOCX before delivery.
+- Require `0 FAIL` on `audit_ats.py` for both PDF and DOCX AND visually inspect rendered PNG pages (`--render-dir`) before delivery.
+- Solve page-fill issues with spacing, margins, and font size only—never add, repeat, or inflate content.
+- Never relabel courses/workshops as `"clinical training"` or use vague headlines like `"Nursing Candidate"`.
 - Resolve all `WARN` items (orphan page overflow, weak openers, AI-slop phrases, slash-glued tokens, ambiguous dates, hidden URLs).
 - If `typst` is unavailable in the runtime, still generate the table-free `.docx` via `build_docx.py` and instruct the user to export PDF via native Save As / Export PDF (never Print to PDF).
 - If required career metrics are missing, leave them qualitative rather than fabricating estimates.

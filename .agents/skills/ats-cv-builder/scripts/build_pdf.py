@@ -39,6 +39,23 @@ def validate_basic_schema(data: dict) -> list[str]:
     return errors
 
 
+def collect_content_warnings(data: dict) -> list[str]:
+    warnings: list[str] = []
+    headline = str(data.get("contact", {}).get("headline", "")).strip().lower()
+    if headline and any(tok in headline for tok in ("candidate", "job seeker", "aspiring")):
+        warnings.append(f"Vague headline '{data['contact']['headline']}': use concrete role or student status (e.g., 'B.S. Nursing Student').")
+    for idx, edu in enumerate(data.get("education", []), start=1):
+        if not str(edu.get("graduation_date", "")).strip():
+            warnings.append(f"education[{idx}] ('{edu.get('degree', '')}') is missing 'graduation_date' (e.g., 'Expected Jun 2027' or 'In Progress').")
+    for idx, cert in enumerate(data.get("certifications", []), start=1):
+        if not str(cert.get("issuer", "")).strip() or not str(cert.get("date", "")).strip():
+            warnings.append(f"certifications[{idx}] ('{cert.get('name', '')}') is missing issuer or date.")
+    for idx, course in enumerate(data.get("courses", []), start=1):
+        if not str(course.get("provider", "")).strip() or not str(course.get("date", "")).strip():
+            warnings.append(f"courses[{idx}] ('{course.get('name', '')}') is missing provider or date.")
+    return warnings
+
+
 def check_font_available(typst_bin: str, font_family: str) -> bool:
     try:
         proc = subprocess.run(
@@ -91,6 +108,9 @@ def main() -> int:
         for err in errors:
             print(f"  - {err}", file=sys.stderr)
         return 1
+
+    for warn in collect_content_warnings(data):
+        print(f"WARNING: {warn}", file=sys.stderr)
 
     font_family = str(data.get("meta", {}).get("font_family", "Arial"))
     if not check_font_available(typst_bin, font_family):

@@ -4,11 +4,13 @@ Use this structured checklist in Phase 1 to collect verified information from th
 
 ---
 
-## 1. Targeting & Routing
-1. **Target role(s) / career track(s):** (e.g., Technology Sales, AI Evaluation, Data Analyst, Lab Technician)
-2. **Specific Job Description(s):** Paste the full JD text or link if targeting a specific posting.
+## 1. Targeting & Routing (Ask Before Writing)
+1. **Target type & goal:** Is this CV for a **Job**, an **Internship / Clinical Rotation**, or a **Course / Program Admission**? What is the exact target role or program name?
+2. **Specific posting / requirements:** Paste the Job Description or program requirements if available.
 3. **Target country / region:** (Determines A4 vs. US Letter and regional norms like KSA/GCC work authorization)
 4. **CV language:** English, Arabic, or both?
+
+*(If the user replies `"skip"`, proceed immediately with only the verified facts already provided—do not re-ask or invent missing fields.)*
 
 ## 2. Contact & Links
 - Full Name (exact professional spelling)
@@ -31,6 +33,13 @@ Use this structured checklist in Phase 1 to collect verified information from th
   - Did you rank among top performers, receive awards, or train new team members?
   - Did you increase attach rates, revenue, efficiency, or reduce errors/time?
 
+## 3B. Internships, Clinical Rotations & Practical Experience (Students / Healthcare / Early Career)
+- Role / Placement Title (e.g., `Nursing Intern`, `Clinical Rotation Student — Pediatric Ward`, `Laboratory Practicum Trainee`)
+- Hospital / Clinic / Organization & Department/Unit
+- City & Country
+- Exact Start & End Dates (`MMM YYYY – MMM YYYY`) and total supervised hours (if applicable)
+- Supervised clinical, lab, or operational procedures performed (strictly verified; never relabel classroom lectures as clinical practice)
+
 ## 4. Projects (Critical for Technical Roles & Career Switchers)
 For each substantial project (independent, academic, open-source, or freelance):
 - Project Name & concise tagline
@@ -44,7 +53,7 @@ For each substantial project (independent, academic, open-source, or freelance):
 ## 5. Education
 - Official Degree Title & Major (matching university transcript/document)
 - Official University Name, City & Country
-- Graduation Date (`MMM YYYY`), `Expected MMM YYYY`, or `In Progress`
+- **Graduation Status & Date (required):** Graduated (`MMM YYYY`), Expected (`Expected MMM YYYY`), or Currently Enrolled (`In Progress`)
 - GPA & scale (only include on CV if strong or requested)
 - Honors / Dean's List / Relevant Coursework (3–5 courses if directly relevant)
 - Graduation project / thesis title (if relevant)
@@ -55,11 +64,9 @@ For each substantial project (independent, academic, open-source, or freelance):
 - Business/productivity software (e.g., Excel, SQL, CRM, ERP, Jira, Git)
 - For each skill, confirm: *"Could you comfortably answer interview questions or perform a basic task in this?"*
 
-## 7. Certifications, Training & Licenses
-- Exact official certificate/course title (matching the certificate)
-- Issuing organization (e.g., IBM, Apple SEED, AWS, Coursera/DeepLearning.AI)
-- Issue date (`MMM YYYY`) and expiry date (if applicable)
-- Credential ID & public verification URL (if available)
+## 7. Certifications, Licenses & Courses (Keep Distinct)
+- **Certifications / Licenses:** Exact official title, issuing organization (e.g., SCFHS, AHA BLS, IBM, AWS), issue date (`MMM YYYY`), expiry date (if applicable), Credential ID & verification URL.
+- **Courses & Workshops:** Exact course title, **provider/platform/institution**, and **completion date (`MMM YYYY`)** (required—ask if missing; never label lectures or online courses as clinical training).
 
 ## 8. Languages
 - Each language + honest proficiency (`Native`, `Bilingual`, `Fluent`, `Professional Working Proficiency`, `Intermediate`, `Basic`)
