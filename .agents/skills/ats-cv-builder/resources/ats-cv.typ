@@ -140,12 +140,12 @@
 #let email = contact.at("email", default: "")
 #let links = contact.at("links", default: ())
 
-#block(width: 100%, below: 0.55em)[
+#block(width: 100%, below: 0.9em)[
   #text(size: 20pt, weight: "bold", if is-ar { full-name } else { upper(full-name) })
 ]
 
 #if headline != "" [
-  #block(width: 100%, below: 0.48em)[
+  #block(width: 100%, below: 0.8em)[
     #text(size: 11.2pt, weight: "semibold", fill: rgb("#222222"), headline)
   ]
 ]
@@ -297,7 +297,7 @@
   if items.len() > 0 {
     render-heading(section-title("education"))
     for (idx, edu) in items.enumerate() {
-      if idx > 0 { v(0.4em) }
+      if idx > 0 { v(0.7em) }
       split-line(
         text(weight: "bold", edu.at("degree", default: "")),
         text(size: 9.6pt, edu.at("graduation_date", default: "")),
@@ -305,12 +305,12 @@
       let inst = edu.at("institution", default: "")
       let loc = edu.at("location", default: "")
       let line2 = if loc != "" { inst + " – " + loc } else { inst }
-      block(width: 100%, below: if is-ar { 0.32em } else { 0.24em })[#text(size: 9.8pt, line2)]
+      block(width: 100%, below: if is-ar { 0.5em } else { 0.45em })[#text(size: 9.8pt, line2)]
       let extras = ()
       if edu.at("gpa", default: "") != "" { extras.push("GPA: " + edu.at("gpa")) }
       if edu.at("honors", default: "") != "" { extras.push(edu.at("honors")) }
       if extras.len() > 0 {
-        block(width: 100%, below: 0.16em)[#text(size: 9.6pt, extras.join(" | "))]
+        block(width: 100%, below: 0.3em)[#text(size: 9.6pt, extras.join(" | "))]
       }
       let courses = edu.at("coursework", default: ())
       if courses.len() > 0 {
@@ -356,18 +356,25 @@
   let items = data.at("courses", default: ())
   if items.len() > 0 {
     render-heading(section-title("courses"))
+    // Regular-weight bulleted entries with generous line spacing; date right-aligned only when present.
+    set list(spacing: 0.8em)
     for c in items {
       let left = [
-        #text(weight: "bold", c.at("name", default: ""))
+        #c.at("name", default: "")
         #if c.at("provider", default: "") != "" [ – #c.at("provider") ]
         #if c.at("duration", default: "") != "" [ (#c.at("duration")) ]
       ]
-      split-line(left, text(size: 9.6pt, c.at("date", default: "")))
+      let d = c.at("date", default: "")
       let u = c.at("url", default: "")
       let ulbl = c.at("url_label", default: u)
+      if d != "" {
+        block(width: 100%, below: 0.8em)[#h(0.35em)•#h(0.5em)#box[#left] #h(1fr) #box[#text(size: 9.6pt, d)]]
+      } else {
+        list.item(left)
+      }
       if ulbl != "" {
-        block(width: 100%, below: 0.32em)[
-          #text(size: 9.3pt, if u != "" { link(u)[#text(dir: ltr, ulbl)] } else { text(dir: ltr, ulbl) })
+        block(width: 100%, below: 0.5em)[
+          #h(1.1em)#text(size: 9.3pt, if u != "" { link(u)[#text(dir: ltr, ulbl)] } else { text(dir: ltr, ulbl) })
         ]
       }
     }

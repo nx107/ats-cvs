@@ -46,6 +46,7 @@ CANONICAL_HEADINGS_EN = {
     "professional experience",
     "work experience",
     "employment history",
+    "internship",
     "internships",
     "internships & practical experience",
     "practical experience",

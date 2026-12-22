@@ -267,13 +267,13 @@ def build_docx(data: dict, output_path: Path) -> None:
         set_run_font(r_text, font_name, base_pt, bold=False, is_rtl=is_rtl)
 
     # ================= CONTACT BLOCK (BODY TOP) =================
-    p_name = make_para(space_before=0.0, space_after=5.0, keep_with_next=True)
+    p_name = make_para(space_before=0.0, space_after=9.0, keep_with_next=True)
     r_name = p_name.add_run(full_name if is_ar else full_name.upper())
     set_run_font(r_name, font_name, 20.0, bold=True, color=TEXT_DARK, is_rtl=is_rtl)
 
     headline = str(contact.get("headline", "")).strip()
     if headline:
-        p_hl = make_para(space_before=0.0, space_after=4.5, keep_with_next=True)
+        p_hl = make_para(space_before=0.0, space_after=8.0, keep_with_next=True)
         r_hl = p_hl.add_run(headline)
         set_run_font(r_hl, font_name, base_pt + 1.0, bold=True, color=TEXT_SUB, is_rtl=is_rtl)
 
@@ -455,15 +455,15 @@ def build_docx(data: dict, output_path: Path) -> None:
             add_split_line(
                 [(str(edu.get("degree", "")).strip(), True, False)],
                 str(edu.get("graduation_date", "")).strip(),
-                space_before=3.5 if idx > 0 else 0.0,
-                space_after=1.0,
+                space_before=8.0 if idx > 0 else 0.0,
+                space_after=3.0,
                 keep_with_next=True,
             )
             inst = str(edu.get("institution", "")).strip()
             eloc = str(edu.get("location", "")).strip()
             line2 = f"{inst} – {eloc}" if (inst and eloc) else (inst or eloc)
             if line2:
-                p_i = make_para(space_before=0.0, space_after=1.5)
+                p_i = make_para(space_before=0.0, space_after=3.0)
                 r_i = p_i.add_run(line2)
                 set_run_font(r_i, font_name, base_pt - 0.2, is_rtl=is_rtl)
             extras = []
@@ -472,7 +472,7 @@ def build_docx(data: dict, output_path: Path) -> None:
             if str(edu.get("honors", "")).strip():
                 extras.append(str(edu["honors"]).strip())
             if extras:
-                p_e = make_para(space_before=0.0, space_after=1.5)
+                p_e = make_para(space_before=0.0, space_after=3.0)
                 r_e = p_e.add_run(" | ".join(extras))
                 set_run_font(r_e, font_name, base_pt - 0.4, is_rtl=is_rtl)
             courses = [str(c).strip() for c in edu.get("coursework", []) if str(c).strip()]
@@ -522,14 +522,32 @@ def build_docx(data: dict, output_path: Path) -> None:
             return
         add_heading(sec_title("courses"))
         for c in items:
-            runs = [(str(c.get("name", "")).strip(), True, False)]
+            name = str(c.get("name", "")).strip()
             provider = str(c.get("provider", "")).strip()
             duration = str(c.get("duration", "")).strip()
+            date_txt = str(c.get("date", "")).strip()
+            label = name
             if provider:
-                runs.append((f" – {provider}", False, False))
+                label += f" – {provider}"
             if duration:
-                runs.append((f" ({duration})", False, False))
-            add_split_line(runs, str(c.get("date", "")).strip(), space_before=0.0, space_after=1.5, keep_with_next=False)
+                label += f" ({duration})"
+            # Regular-weight bullet with generous spacing; right-aligned date via tab stop only when present.
+            p = make_para(space_before=0.0, space_after=6.0)
+            p.paragraph_format.left_indent = Inches(0.18) if not is_rtl else Inches(0.0)
+            p.paragraph_format.right_indent = Inches(0.18) if is_rtl else Inches(0.0)
+            p.paragraph_format.first_line_indent = Inches(-0.14)
+            if date_txt:
+                p.paragraph_format.tab_stops.add_tab_stop(
+                    content_width, WD_TAB_ALIGNMENT.LEFT if is_rtl else WD_TAB_ALIGNMENT.RIGHT
+                )
+            r_b = p.add_run("• ")
+            set_run_font(r_b, font_name, base_pt, is_rtl=is_rtl)
+            r_t = p.add_run(label)
+            set_run_font(r_t, font_name, base_pt, is_rtl=is_rtl)
+            if date_txt:
+                p.add_run("\t")
+                r_d = p.add_run(date_txt)
+                set_run_font(r_d, font_name, base_pt - 0.5, is_rtl=is_rtl)
             url = str(c.get("url", "")).strip()
             ulbl = str(c.get("url_label") or url).strip()
             if ulbl:
