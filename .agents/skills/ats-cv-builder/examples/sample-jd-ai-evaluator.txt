@@ -1,0 +1,18 @@
+Role: Arabic AI Evaluation Specialist
+Location: Riyadh, Saudi Arabia
+
+About the Role:
+We are looking for an Arabic AI Evaluation Specialist to evaluate Large Language Models (LLMs), audit Arabic datasets, and run local inference benchmarks for Saudi Arabic and Modern Standard Arabic.
+
+Required Qualifications:
+- Native Arabic speaker with strong proficiency in Saudi dialect and Modern Standard Arabic grammar.
+- Professional working proficiency in English.
+- Hands-on experience with Large Language Models (LLMs), Prompt Engineering, and Dataset Quality Assurance (QA).
+- Proficiency in Python, Linux, Git, and REST APIs.
+- Experience designing evaluation rubrics, conducting data annotation, and measuring model accuracy.
+
+Preferred Qualifications:
+- Experience running local LLM inference with llama.cpp or vLLM.
+- Familiarity with Arabic Natural Language Processing (NLP) benchmarks and multi-agent workflows.
+- GPU performance benchmarking and quantization evaluation experience.
+- Experience with Docker or Kubernetes.

@@ -1,0 +1,93 @@
+{
+  "meta": {
+    "language": "ar",
+    "direction": "rtl",
+    "page_size": "a4",
+    "target_pages": 1,
+    "region": "ksa_gcc",
+    "font_family": "Arial",
+    "font_size_pt": 10.5,
+    "margin_mm": 15.0,
+    "line_spacing": 1.15,
+    "target_role": "أخصائي مبيعات تقنية",
+    "section_order": [
+      "summary",
+      "experience",
+      "skills",
+      "certifications",
+      "education",
+      "languages"
+    ]
+  },
+  "contact": {
+    "full_name": "طارق المنصور",
+    "headline": "أخصائي مبيعات تقنية وتجربة عملاء",
+    "location": "الرياض، المملكة العربية السعودية",
+    "work_authorization": "سعودي الجنسية",
+    "phone": "+966 50 123 4567",
+    "email": "tariq.almansour@example.com",
+    "links": [
+      {
+        "label": "linkedin.com/in/tariqalmansour",
+        "url": "https://linkedin.com/in/tariqalmansour"
+      }
+    ]
+  },
+  "summary": "أخصائي مبيعات تقنية بخبرة تتجاوز عاماً في البيع الاستشاري لمنتجات Apple وتقييم احتياجات العملاء وتقديم العروض العملية للأجهزة والملحقات. حققت المستهدف الشهري للمبيعات في 12 شهراً من أصل 13 شهراً عبر توصيات مخصصة وتعزيز تبني خدمات الحماية AppleCare.",
+  "experience": [
+    {
+      "title": "أخصائي مبيعات تقنية",
+      "company": "شركة برايم تك – موزع معتمد لمنتجات Apple",
+      "location": "الرياض، المملكة العربية السعودية",
+      "start_date": "May 2021",
+      "end_date": "Jun 2022",
+      "bullets": [
+        "حققت المستهدف الشهري للمبيعات في 12 من أصل 13 شهراً عبر البيع الاستشاري ومطابقة الأجهزة لاحتياجات العملاء.",
+        "قيّمت احتياجات العملاء الأفراد وقطاعات الأعمال وقدّمت عروضاً عملية لأجهزة Mac وiPhone وiPad ومنظومة Apple.",
+        "عزّزت مبيعات خطط الحماية AppleCare والملحقات عبر شرح واضح لمزايا التغطية والدعم الفني.",
+        "أتممت وحدات تدريب Apple SEED الأسبوعية للحفاظ على معرفة محدثة بالمواصفات التقنية وتحديثات الأنظمة."
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "category": "المبيعات وتجربة العملاء",
+      "items": [
+        "البيع الاستشاري",
+        "تقييم احتياجات العملاء",
+        "العروض العملية للمنتجات",
+        "البيع الإضافي والتكميلي",
+        "تحقيق مستهدفات المبيعات",
+        "إدارة علاقات العملاء"
+      ]
+    },
+    {
+      "category": "المنتجات والأدوات",
+      "items": [
+        "منظومة Apple (macOS, iOS, iPadOS)",
+        "خدمات AppleCare",
+        "Microsoft Excel",
+        "أنظمة نقاط البيع"
+      ]
+    }
+  ],
+  "certifications": [
+    {
+      "name": "برنامج تدريب المنتجات Apple SEED",
+      "issuer": "Apple",
+      "date": "Jun 2022"
+    }
+  ],
+  "education": [
+    {
+      "degree": "بكالوريوس العلوم في الأحياء",
+      "institution": "جامعة نموذجية",
+      "location": "الرياض، المملكة العربية السعودية",
+      "graduation_date": "متوقع Jun 2027"
+    }
+  ],
+  "languages": [
+    { "language": "العربية", "proficiency": "اللغة الأم" },
+    { "language": "الإنجليزية", "proficiency": "إتقان مهني" }
+  ]
+}

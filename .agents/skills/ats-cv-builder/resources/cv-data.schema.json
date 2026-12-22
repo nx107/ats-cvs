@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ats-cv-builder/cv-data.schema.json",
+  "title": "ATS-Compliant CV Structured Data",
+  "description": "Single source of truth for generating synchronized ATS-pure PDF (Typst) and DOCX (python-docx) CVs.",
+  "type": "object",
+  "required": ["meta", "contact"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["language", "page_size"],
+      "properties": {
+        "language": { "type": "string", "enum": ["en", "ar"], "default": "en" },
+        "direction": { "type": "string", "enum": ["ltr", "rtl"], "default": "ltr" },
+        "page_size": { "type": "string", "enum": ["a4", "letter"], "default": "a4" },
+        "target_pages": { "type": "integer", "minimum": 1, "maximum": 3, "default": 1 },
+        "region": {
+          "type": "string",
+          "enum": ["ksa_gcc", "us_canada", "eu_uk", "global"],
+          "default": "global"
+        },
+        "font_family": { "type": "string", "default": "Arial" },
+        "font_size_pt": { "type": "number", "minimum": 9.5, "maximum": 12.0, "default": 10.5 },
+        "margin_mm": { "type": "number", "minimum": 12.0, "maximum": 22.0, "default": 15.0 },
+        "line_spacing": { "type": "number", "minimum": 1.0, "maximum": 1.25, "default": 1.12 },
+        "target_role": { "type": "string" },
+        "section_order": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "experience",
+              "projects",
+              "skills",
+              "education",
+              "certifications",
+              "languages",
+              "volunteer",
+              "awards",
+              "publications",
+              "memberships"
+            ]
+          }
+        },
+        "section_titles": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "contact": {
+      "type": "object",
+      "required": ["full_name", "location", "phone", "email"],
+      "properties": {
+        "full_name": { "type": "string", "minLength": 2 },
+        "headline": { "type": "string" },
+        "location": { "type": "string" },
+        "work_authorization": {
+          "type": "string",
+          "description": "Optional. Use for KSA/GCC (e.g., Saudi National) or relocation status; omit for US/Canada/EU unless relevant."
+        },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "url"],
+            "properties": {
+              "label": { "type": "string", "description": "Visible clean URL text (e.g., linkedin.com/in/handle)" },
+              "url": { "type": "string", "description": "Full clickable URL (https://...)" }
+            }
+          }
+        }
+      }
+    },
+    "summary": { "type": "string" },
+    "experience": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "company", "start_date", "end_date", "bullets"],
+        "properties": {
+          "title": { "type": "string" },
+          "company": { "type": "string" },
+          "location": { "type": "string" },
+          "start_date": { "type": "string", "description": "Standard MMM YYYY format (e.g., May 2021)" },
+          "end_date": { "type": "string", "description": "Standard MMM YYYY or Present" },
+          "bullets": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+        }
+      }
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "bullets"],
+        "properties": {
+          "name": { "type": "string" },
+          "role": { "type": "string" },
+          "start_date": { "type": "string" },
+          "end_date": { "type": "string" },
+          "url": { "type": "string" },
+          "url_label": { "type": "string" },
+          "bullets": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "technologies": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["category", "items"],
+        "properties": {
+          "category": { "type": "string" },
+          "items": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+        }
+      }
+    },
+    "education": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["degree", "institution"],
+        "properties": {
+          "degree": { "type": "string" },
+          "institution": { "type": "string" },
+          "location": { "type": "string" },
+          "graduation_date": { "type": "string", "description": "e.g., Jun 2024, Expected Jun 2027, or In Progress" },
+          "gpa": { "type": "string" },
+          "honors": { "type": "string" },
+          "coursework": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "certifications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "issuer"],
+        "properties": {
+          "name": { "type": "string" },
+          "issuer": { "type": "string" },
+          "date": { "type": "string" },
+          "expiry": { "type": "string" },
+          "credential_id": { "type": "string" },
+          "url": { "type": "string" },
+          "url_label": { "type": "string" }
+        }
+      }
+    },
+    "languages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["language", "proficiency"],
+        "properties": {
+          "language": { "type": "string" },
+          "proficiency": { "type": "string" },
+          "test_score": { "type": "string" }
+        }
+      }
+    },
+    "volunteer": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["role", "organization"],
+        "properties": {
+          "role": { "type": "string" },
+          "organization": { "type": "string" },
+          "location": { "type": "string" },
+          "start_date": { "type": "string" },
+          "end_date": { "type": "string" },
+          "bullets": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "awards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title"],
+        "properties": {
+          "title": { "type": "string" },
+          "issuer": { "type": "string" },
+          "date": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "publications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title"],
+        "properties": {
+          "title": { "type": "string" },
+          "venue": { "type": "string" },
+          "date": { "type": "string" },
+          "authors": { "type": "string" },
+          "url": { "type": "string" },
+          "url_label": { "type": "string" }
+        }
+      }
+    },
+    "memberships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["organization"],
+        "properties": {
+          "organization": { "type": "string" },
+          "role": { "type": "string" },
+          "start_date": { "type": "string" },
+          "end_date": { "type": "string" }
+        }
+      }
+    }
+  }
+}

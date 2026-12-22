@@ -1,0 +1,605 @@
+#!/usr/bin/env python3
+"""Comprehensive 15-Check Automated ATS Verification & JD Matching Engine.
+
+Supports both .pdf (via PyMuPDF + pypdf) and .docx (via python-docx).
+Checks:
+  1. File size (< 1 MB; warn > 300 KB)
+  2. Filename hygiene
+  3. Text extractability (catches image-only / flattened PDFs)
+  4. Page count & vertical fill / orphan-spill detection (PDF)
+  5. Embedded images / photos / drawings check
+  6. DOCX structural purity (tables, text boxes, header/footer contact traps, font warnings)
+  7. Single-column reading-order heuristic (PDF layout analysis)
+  8. Ligature, replacement-char, decorative icon & Arabic Unicode purity check
+  9. Contact info extraction (email, international phone, visible URLs)
+ 10. Hyperlink annotation integrity
+ 11. Canonical section headings recognition
+ 12. Date format standardization
+ 13. Slash-glued token detection
+ 14. Weak bullet openers, fake skill percentages & Anti-AI-Slop buzzword detector
+ 15. Optional Job Description (--jd) keyword coverage & stuffing density analysis
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass
+class CheckResult:
+    status: str  # PASS | WARN | FAIL | INFO
+    name: str
+    detail: str
+
+
+CANONICAL_HEADINGS_EN = {
+    "summary",
+    "professional summary",
+    "executive summary",
+    "profile",
+    "experience",
+    "professional experience",
+    "work experience",
+    "employment history",
+    "projects",
+    "key projects",
+    "selected projects",
+    "skills",
+    "technical skills",
+    "core competencies",
+    "education",
+    "certifications",
+    "licenses & certifications",
+    "training",
+    "languages",
+    "volunteer experience",
+    "awards",
+    "awards & achievements",
+    "publications",
+    "professional memberships",
+}
+
+CANONICAL_HEADINGS_AR = {
+    "الملخص المهني",
+    "نبذة مهنية",
+    "الخبرات العملية",
+    "الخبرة العملية",
+    "المشاريع",
+    "المهارات",
+    "المهارات التقنية",
+    "التعليم",
+    "المؤهلات العلمية",
+    "الشهادات",
+    "الشهادات المهنية",
+    "اللغات",
+    "العمل التطوعي",
+    "الجوائز والإنجازات",
+    "الأبحاث والمنشورات",
+    "العضويات المهنية",
+}
+
+WEAK_OPENERS = [
+    r"\bresponsible for\b",
+    r"\bduties included\b",
+    r"\bmy duties\b",
+    r"\bhelped with\b",
+    r"\bhelped to\b",
+    r"\bworked on\b",
+    r"\bworked with\b",
+    r"\btasked with\b",
+    r"\bin charge of\b",
+    r"\blearned about\b",
+]
+
+AI_SLOP_PATTERNS = [
+    r"\bspearheaded\b",
+    r"\bsynergiz(?:ed|ing|e)\b",
+    r"\bleverag(?:ed|ing|e)\b",
+    r"\bcutting[- ]edge\b",
+    r"\bresults[- ]driven\b",
+    r"\bhardworking individual\b",
+    r"\bhighly motivated\b",
+    r"\bpassionate about\b",
+    r"\bself[- ]starter\b",
+    r"\bgo[- ]getter\b",
+    r"\bproven track record\b",
+    r"\bdelved into\b",
+    r"\btransformative\b",
+    r"\bgame[- ]changing\b",
+    r"\bmeticulously\b",
+    r"\bseamlessly\b",
+    r"\bnext[- ]gen\b",
+    r"\bholistic\b",
+    r"\bparadigm\b",
+]
+
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+PHONE_INTL_RE = re.compile(r"\+\d{1,3}[\s.\-]?(?:\(?\d{1,4}\)?[\s.\-]?){2,4}\d{2,5}")
+PHONE_ANY_RE = re.compile(r"(?<!\d)(?:\+?\d[\d\s.\-()]{8,18}\d)(?!\d)")
+YEAR_PAIR_RE = re.compile(r"^\s*(?:19|20)\d{2}\s*[–\-—]\s*(?:19|20)\d{2}\s*$")
+
+
+def find_valid_phones(text: str) -> list[str]:
+    matches = []
+    for m in PHONE_ANY_RE.findall(text):
+        if YEAR_PAIR_RE.match(m):
+            continue
+        digits = re.sub(r"\D", "", m)
+        if 9 <= len(digits) <= 15:
+            matches.append(m.strip())
+    return matches
+VISIBLE_URL_RE = re.compile(
+    r"(?:https?://)?(?:www\.)?(?:linkedin\.com/in/|github\.com/|gitlab\.com/|kaggle\.com/|huggingface\.co/|[a-zA-Z0-9\-]+\.(?:dev|io|me|org|net|com|ai|sa)/)[^\s|,]*"
+)
+SKILL_PERCENT_RE = re.compile(r"\b(?:python|java|javascript|typescript|sql|linux|excel|english|arabic|c\+\+|react|aws|docker|git|sales|ai|ml|nlp)\s*[:\-–]?\s*\d{2,3}\s*%", re.IGNORECASE)
+SLASH_GLUE_RE = re.compile(r"\b[A-Za-z0-9.+#]+/[A-Za-z0-9.+#]+/[A-Za-z0-9.+#]+\b")
+AMBIGUOUS_DATE_RE = re.compile(r"(?<!\d)(?:0?[1-9]|1[0-2])/\d{2}(?!\d)")
+YEAR_ONLY_RANGE_RE = re.compile(r"(?<!(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s)\b(?:19|20)\d{2}\s*[–\-—]\s*(?:(?:19|20)\d{2}|Present)\b")
+LIGATURE_RE = re.compile(r"[\ufb00-\ufb06]")
+EMOJI_ICON_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u26FF\u2700-\u27BF]")
+
+STOPWORDS = {
+    "a", "an", "the", "and", "or", "for", "with", "to", "in", "of", "on", "at", "by", "as",
+    "is", "are", "was", "were", "be", "been", "being", "have", "has", "had", "do", "does",
+    "did", "will", "would", "should", "could", "can", "may", "might", "must", "this", "that",
+    "these", "those", "we", "you", "your", "our", "their", "they", "from", "into", "across",
+    "about", "role", "looking", "strong", "experience", "required", "preferred", "qualifications",
+    "responsibilities", "skills", "ability", "working", "hands", "using", "such", "including",
+    "familiarity", "proficiency", "knowledge", "years", "year", "work", "team", "company",
+    "position", "candidate", "ideal", "location", "plus", "bonus", "minimum", "etc",
+}
+
+
+def inspect_pdf(path: Path, target_pages: int | None, render_dir: Path | None) -> tuple[str, list[str], list[CheckResult]]:
+    import fitz  # PyMuPDF
+    from pypdf import PdfReader
+
+    results: list[CheckResult] = []
+    doc = fitz.open(str(path))
+    page_count = len(doc)
+
+    # Extract text with both PyMuPDF and pypdf to ensure universal parseability
+    fitz_pages_text = [page.get_text("text") for page in doc]
+    full_text = "\n".join(fitz_pages_text)
+
+    pypdf_reader = PdfReader(str(path))
+    pypdf_text = "\n".join((p.extract_text() or "") for p in pypdf_reader.pages)
+
+    if len(full_text.strip()) < 150 or len(pypdf_text.strip()) < 150:
+        results.append(CheckResult("FAIL", "Text Extractability", f"Extracted text too short (PyMuPDF={len(full_text.strip())} chars, pypdf={len(pypdf_text.strip())} chars). Possible scanned/image PDF."))
+    else:
+        word_count = len(full_text.split())
+        results.append(CheckResult("PASS", "Text Extractability", f"Clean text stream verified (PyMuPDF={len(full_text.strip())} chars, pypdf={len(pypdf_text.strip())} chars, ~{word_count} words)."))
+
+    # Page count & last-page fill check
+    last_page = doc[-1]
+    blocks = last_page.get_text("blocks")
+    text_blocks = [b for b in blocks if b[6] == 0 and str(b[4]).strip()]
+    page_h = last_page.rect.height
+    max_y = max((b[3] for b in text_blocks), default=0.0)
+    fill_ratio = (max_y / page_h) if page_h > 0 else 0.0
+
+    if target_pages is not None and page_count != target_pages:
+        results.append(CheckResult("FAIL", "Page Count", f"PDF has {page_count} page(s), expected {target_pages}. Last page fill: {fill_ratio * 100:.0f}%."))
+    elif page_count > 1 and fill_ratio < 0.45:
+        results.append(CheckResult("WARN", "Page Count & Overflow", f"PDF spans {page_count} pages, but page {page_count} is only {fill_ratio * 100:.0f}% full (orphan spill). Tighten to {page_count - 1} page(s) or expand cleanly."))
+    elif page_count > 2:
+        results.append(CheckResult("WARN", "Page Count", f"PDF is {page_count} pages. Ensure this is an executive/academic CV; most ATS CVs should be 1–2 pages."))
+    elif fill_ratio > 0.96:
+        results.append(CheckResult("WARN", "Page Margins / Fill", f"Page {page_count} vertical fill is {fill_ratio * 100:.0f}% — very close to bottom edge."))
+    else:
+        results.append(CheckResult("PASS", "Page Count & Fill", f"{page_count} page(s); last page vertical fill ~{fill_ratio * 100:.0f}%."))
+
+    # Embedded images check
+    total_images = sum(len(page.get_images(full=True)) for page in doc)
+    if total_images > 0:
+        results.append(CheckResult("FAIL", "Embedded Images", f"Detected {total_images} embedded image(s). Remove photos, logos, icons, and charts for ATS safety."))
+    else:
+        results.append(CheckResult("PASS", "Embedded Images", "0 embedded raster images detected."))
+
+    # Single-column layout heuristic across all pages
+    multi_col_hits = 0
+    for page in doc:
+        pw = page.rect.width
+        mid = pw * 0.5
+        p_blocks = [b for b in page.get_text("blocks") if b[6] == 0 and str(b[4]).strip()]
+        # Multi-line narrow blocks purely on left half vs purely on right half overlapping vertically
+        left_narrow = [b for b in p_blocks if b[2] < pw * 0.52 and (b[3] - b[1]) > 24 and len(str(b[4]).splitlines()) >= 2]
+        right_narrow = [b for b in p_blocks if b[0] > pw * 0.48 and (b[3] - b[1]) > 24 and len(str(b[4]).splitlines()) >= 2]
+        for lb in left_narrow:
+            for rb in right_narrow:
+                overlap = min(lb[3], rb[3]) - max(lb[1], rb[1])
+                if overlap > 18:
+                    multi_col_hits += 1
+                    break
+
+    if multi_col_hits > 0:
+        results.append(CheckResult("FAIL", "Single-Column Layout", f"Detected {multi_col_hits} side-by-side multi-line block pair(s) indicative of a two-column layout."))
+    else:
+        results.append(CheckResult("PASS", "Single-Column Layout", "Linear single-column block geometry confirmed."))
+
+    # Clickable hyperlinks extraction
+    uris: list[str] = []
+    for page in doc:
+        for link in page.get_links():
+            uri = link.get("uri")
+            if uri:
+                uris.append(uri)
+
+    # Optional visual render to PNG for Gate 3 inspection
+    if render_dir is not None:
+        render_dir.mkdir(parents=True, exist_ok=True)
+        for idx, page in enumerate(doc, start=1):
+            pix = page.get_pixmap(dpi=180)
+            out_png = render_dir / f"{path.stem}_page_{idx}.png"
+            pix.save(str(out_png))
+        results.append(CheckResult("INFO", "Visual Render", f"Rendered {page_count} page PNG(s) into {render_dir}"))
+
+    doc.close()
+    return full_text, uris, results
+
+
+def inspect_docx(path: Path) -> tuple[str, list[str], list[CheckResult]]:
+    from docx import Document
+    from docx.oxml.ns import qn
+
+    results: list[CheckResult] = []
+    doc = Document(str(path))
+
+    # Extract body text
+    body_lines = [p.text for p in doc.paragraphs if p.text.strip()]
+    full_text = "\n".join(body_lines)
+
+    if len(full_text.strip()) < 150:
+        results.append(CheckResult("FAIL", "Text Extractability", f"DOCX body text too short ({len(full_text.strip())} chars)."))
+    else:
+        results.append(CheckResult("PASS", "Text Extractability", f"Clean DOCX body text extracted ({len(full_text.strip())} chars, ~{len(full_text.split())} words)."))
+
+    # Tables check
+    table_count = len(doc.tables)
+    if table_count > 0:
+        results.append(CheckResult("FAIL", "DOCX Tables", f"Detected {table_count} table(s). Use right-aligned tab stops instead of tables."))
+    else:
+        results.append(CheckResult("PASS", "DOCX Tables", "0 tables detected."))
+
+    # Text boxes & drawings/images check via XML
+    body_xml = doc.element.body
+    txbx_count = len(body_xml.findall(".//" + qn("w:txbxContent")))
+    drawing_count = len(body_xml.findall(".//" + qn("w:drawing"))) + len(body_xml.findall(".//" + qn("w:pict")))
+
+    if txbx_count > 0:
+        results.append(CheckResult("FAIL", "DOCX Text Boxes", f"Detected {txbx_count} text box(es). Remove all text boxes."))
+    else:
+        results.append(CheckResult("PASS", "DOCX Text Boxes", "0 text boxes detected."))
+
+    if drawing_count > 0:
+        results.append(CheckResult("FAIL", "Embedded Images / Shapes", f"Detected {drawing_count} embedded drawing/image element(s)."))
+    else:
+        results.append(CheckResult("PASS", "Embedded Images / Shapes", "0 embedded images or shapes detected."))
+
+    # Header/Footer contact trap check
+    hf_text_parts: list[str] = []
+    for sec in doc.sections:
+        for container in (sec.header, sec.footer, sec.first_page_header, sec.first_page_footer):
+            if container is not None:
+                for p in container.paragraphs:
+                    if p.text.strip():
+                        hf_text_parts.append(p.text.strip())
+    hf_joined = " ".join(hf_text_parts)
+    if EMAIL_RE.search(hf_joined) or find_valid_phones(hf_joined) or VISIBLE_URL_RE.search(hf_joined):
+        results.append(CheckResult("FAIL", "Header/Footer Contact Trap", "Contact information detected inside Word header/footer! Move all contact details to main body."))
+    elif hf_joined:
+        results.append(CheckResult("WARN", "Header/Footer Content", f"Non-empty Word header/footer detected ('{hf_joined[:60]}'). Keep headers/footers empty for ATS safety."))
+    else:
+        results.append(CheckResult("PASS", "Header/Footer Purity", "Word headers and footers are empty; all content lives in w:body."))
+
+    # Font substitution warning check
+    used_fonts = set()
+    for p in doc.paragraphs:
+        for r in p.runs:
+            if r.font.name:
+                used_fonts.add(r.font.name)
+    risky_fonts = {f for f in used_fonts if f.lower() in {"aptos", "calibri", "cambria", "segoe ui"}}
+    if risky_fonts:
+        results.append(CheckResult("WARN", "DOCX Font Metric Portability", f"Uses {', '.join(sorted(risky_fonts))}; Linux-based ATS DOCX previewers may substitute wider fonts. Leave bottom margin buffer or prefer Arial/Georgia."))
+    else:
+        results.append(CheckResult("PASS", "DOCX Font Portability", f"Cross-platform font(s) used: {', '.join(sorted(used_fonts)) or 'Default'}."))
+
+    # Clickable hyperlinks from relationships
+    uris: list[str] = []
+    for rel in doc.part.rels.values():
+        if "hyperlink" in rel.reltype:
+            uris.append(rel.target_ref)
+
+    return full_text, uris, results
+
+
+def run_content_and_unicode_checks(path: Path, full_text: str, uris: list[str]) -> list[CheckResult]:
+    results: list[CheckResult] = []
+
+    # 1. File size
+    size_bytes = path.stat().st_size
+    size_kb = size_bytes / 1024.0
+    if size_bytes > 1024 * 1024:
+        results.append(CheckResult("FAIL", "File Size", f"{size_kb:.1f} KB exceeds 1 MB limit."))
+    elif size_bytes > 300 * 1024:
+        results.append(CheckResult("WARN", "File Size", f"{size_kb:.1f} KB is above ideal 300 KB target for a text CV."))
+    else:
+        results.append(CheckResult("PASS", "File Size", f"{size_kb:.1f} KB (well under 1 MB limit)."))
+
+    # 2. Filename hygiene
+    stem = path.stem
+    bad_name_reasons = []
+    if stem.lower() in {"cv", "mycv", "resume", "myresume", "new_resume", "document"}:
+        bad_name_reasons.append("generic filename")
+    if re.search(r"final|copy|v\d+|draft|untitled", stem, re.IGNORECASE):
+        bad_name_reasons.append("contains draft/final/version marker")
+    if " " in stem:
+        bad_name_reasons.append("contains spaces (prefer underscores)")
+    if not re.fullmatch(r"[A-Za-z0-9_\-]+", stem):
+        bad_name_reasons.append("contains special/non-ASCII characters")
+    if bad_name_reasons:
+        results.append(CheckResult("WARN", "Filename Hygiene", f"'{path.name}': {', '.join(bad_name_reasons)}. Prefer FirstName_LastName_TargetRole{path.suffix}."))
+    else:
+        results.append(CheckResult("PASS", "Filename Hygiene", f"Clean professional filename: '{path.name}'."))
+
+    # 3. Ligatures, replacement chars, icons & Arabic Unicode check
+    ligatures = LIGATURE_RE.findall(full_text)
+    repl_chars = full_text.count("\ufffd")
+    icons = EMOJI_ICON_RE.findall(full_text)
+    ar_std = len(re.findall(r"[\u0600-\u06FF]", full_text))
+    ar_pres = len(re.findall(r"[\uFB50-\uFEFF]", full_text))
+
+    if ligatures or repl_chars > 0:
+        results.append(CheckResult("FAIL", "Unicode & Ligature Purity", f"Found {len(ligatures)} ligature glyph(s) and {repl_chars} replacement char(s). Disable ligatures and re-export."))
+    elif ar_pres > 5 and ar_pres > ar_std * 0.25:
+        results.append(CheckResult("FAIL", "Arabic Unicode Encoding", f"Detected {ar_pres} Arabic Presentation Form glyph(s) vs {ar_std} standard Arabic chars. PDF Arabic text may be reversed/unsearchable."))
+    elif icons:
+        results.append(CheckResult("WARN", "Decorative Symbols / Icons", f"Found {len(icons)} emoji/dingbat icon character(s): {''.join(sorted(set(icons)))[:10]}. Remove icons from ATS CV."))
+    else:
+        results.append(CheckResult("PASS", "Unicode & Ligature Purity", "Zero broken ligatures, replacement chars, or decorative icon glyphs."))
+
+    # 4. Contact info check
+    emails = EMAIL_RE.findall(full_text)
+    intl_phones = [m.strip() for m in PHONE_INTL_RE.findall(full_text) if 9 <= len(re.sub(r"\D", "", m)) <= 15]
+    any_phones = find_valid_phones(full_text)
+    visible_urls = VISIBLE_URL_RE.findall(full_text)
+
+    if not emails:
+        results.append(CheckResult("FAIL", "Contact: Email", "No valid email address found in main body text."))
+    else:
+        results.append(CheckResult("PASS", "Contact: Email", f"Found email in body: {emails[0]}"))
+
+    if intl_phones:
+        results.append(CheckResult("PASS", "Contact: Phone", f"Found international phone in body: {intl_phones[0]}"))
+    elif any_phones:
+        results.append(CheckResult("WARN", "Contact: Phone", f"Found phone '{any_phones[0]}', but missing international country code (e.g., +966)."))
+    else:
+        results.append(CheckResult("FAIL", "Contact: Phone", "No phone number found in main body text."))
+
+    # 5. Hyperlink annotation & visible URL integrity
+    web_uris = [u for u in uris if u.startswith(("http://", "https://"))]
+    http_insecure = [u for u in web_uris if u.startswith("http://")]
+    if web_uris and not visible_urls:
+        results.append(CheckResult("WARN", "Hyperlinks & Visible URLs", f"Found {len(web_uris)} clickable web link(s), but no visible URL text in body. Display clean URL text so plain-text parsers keep links."))
+    elif http_insecure:
+        results.append(CheckResult("WARN", "Hyperlinks", f"Prefer https:// over http:// for: {', '.join(http_insecure)}"))
+    else:
+        results.append(CheckResult("PASS", "Hyperlinks & Visible URLs", f"{len(uris)} clickable annotation(s) verified; {len(visible_urls)} visible URL string(s) in body."))
+
+    # 6. Canonical section headings
+    lines = [ln.strip() for ln in full_text.splitlines() if ln.strip()]
+    matched_headings = []
+    for ln in lines:
+        norm = re.sub(r"[:\-–—_]+$", "", ln).strip().lower()
+        if norm in CANONICAL_HEADINGS_EN or ln.strip() in CANONICAL_HEADINGS_AR:
+            matched_headings.append(ln.strip())
+    if len(matched_headings) < 3:
+        results.append(CheckResult("WARN", "Canonical Section Headings", f"Only {len(matched_headings)} canonical ATS heading(s) recognized ({matched_headings}). Use standard headings like PROFESSIONAL EXPERIENCE, SKILLS, EDUCATION."))
+    else:
+        results.append(CheckResult("PASS", "Canonical Section Headings", f"Recognized {len(matched_headings)} canonical headings: {', '.join(matched_headings)}"))
+
+    # 7. Date standardization
+    amb_dates = AMBIGUOUS_DATE_RE.findall(full_text)
+    yr_only = YEAR_ONLY_RANGE_RE.findall(full_text)
+    if amb_dates or yr_only:
+        issues = []
+        if amb_dates:
+            issues.append(f"ambiguous MM/YY dates {amb_dates[:3]}")
+        if yr_only:
+            issues.append(f"year-only ranges {yr_only[:3]}")
+        results.append(CheckResult("WARN", "Date Standardization", f"Found {'; '.join(issues)}. Standardize on 'MMM YYYY – MMM YYYY' (e.g., May 2021 – Jun 2022)."))
+    else:
+        results.append(CheckResult("PASS", "Date Standardization", "No ambiguous MM/YY or year-only date ranges detected."))
+
+    # 8. Slash-glued tokens
+    slash_hits = [m for m in SLASH_GLUE_RE.findall(full_text) if not re.match(r"^(?:https?|www|github|linkedin|gitlab|example|huggingface)", m, re.IGNORECASE)]
+    # Exclude URLs
+    slash_hits = [m for m in slash_hits if not any(m in u for u in visible_urls)]
+    if slash_hits:
+        results.append(CheckResult("WARN", "Tokenization (Slash-Glued Terms)", f"Found multi-slash token(s): {slash_hits[:5]}. Separate skills with commas (e.g., 'Python, Linux, Git')."))
+    else:
+        results.append(CheckResult("PASS", "Tokenization (Slash-Glued Terms)", "No slash-glued skill chains detected."))
+
+    # 9. Fake skill percentages
+    pct_hits = SKILL_PERCENT_RE.findall(full_text)
+    if pct_hits:
+        results.append(CheckResult("FAIL", "Self-Rated Skill Percentages", f"Detected self-rated skill percentage(s): {pct_hits[:3]}. Remove arbitrary percentages."))
+    else:
+        results.append(CheckResult("PASS", "Self-Rated Skill Percentages", "No self-rated skill percentages detected."))
+
+    # 10. Weak bullet openers & AI-slop detector
+    weak_found = [pat for pat in WEAK_OPENERS if re.search(pat, full_text, re.IGNORECASE)]
+    slop_found = [re.search(pat, full_text, re.IGNORECASE).group(0) for pat in AI_SLOP_PATTERNS if re.search(pat, full_text, re.IGNORECASE)]
+
+    if weak_found:
+        clean_weak = [w.replace(r"\b", "") for w in weak_found]
+        results.append(CheckResult("WARN", "Weak Bullet Openers", f"Found passive duty phrase(s): {', '.join(clean_weak)}. Rewrite with strong action verbs + impact."))
+    else:
+        results.append(CheckResult("PASS", "Weak Bullet Openers", "Zero passive duty openers ('Responsible for', 'Helped with', etc.) detected."))
+
+    if slop_found:
+        results.append(CheckResult("WARN", "Anti-AI-Slop Check", f"Found overused cliché/buzzword(s): {', '.join(sorted(set(slop_found)))}. Replace with concrete evidence."))
+    else:
+        results.append(CheckResult("PASS", "Anti-AI-Slop Check", "Zero banned AI-slop clichés detected."))
+
+    return results
+
+
+def extract_jd_terms(jd_text: str) -> list[str]:
+    """Extract meaningful candidate keywords (acronyms, technical unigrams, and key bigrams) from a JD."""
+    terms: list[str] = []
+    seen: set[str] = set()
+
+    def add(term: str) -> None:
+        norm = term.strip().lower()
+        if len(norm) < 2 or norm in STOPWORDS or norm in seen:
+            return
+        seen.add(norm)
+        terms.append(term.strip())
+
+    # Capture technical tokens with punctuation (llama.cpp, C++, Node.js, REST APIs)
+    for m in re.findall(r"\b[A-Za-z][A-Za-z0-9+#.\-]{1,24}\b", jd_text):
+        low = m.lower().strip(".-")
+        if not low or low in STOPWORDS or low.isdigit():
+            continue
+        # Keep acronyms, mixed-case tech terms, dotted tech terms, or frequent domain words
+        if (
+            m.isupper() and 2 <= len(m) <= 8
+            or "." in m
+            or "+" in m
+            or "#" in m
+            or any(c.isupper() for c in m[1:])
+        ):
+            add(m.strip(".-"))
+
+    # Capture repeated or domain-significant lowercase words & bigrams
+    words = [w.lower() for w in re.findall(r"[A-Za-z][A-Za-z0-9+\-]{2,}", jd_text)]
+    counts = Counter(w for w in words if w not in STOPWORDS)
+    for w, cnt in counts.most_common(40):
+        if cnt >= 2 or w in {
+            "python", "linux", "git", "docker", "kubernetes", "sql", "excel", "arabic", "english",
+            "saudi", "dialect", "grammar", "reasoning", "evaluation", "benchmark", "benchmarks",
+            "benchmarking", "annotation", "quantization", "inference", "datasets", "dataset",
+            "rubrics", "accuracy", "latency", "throughput", "sales", "apple", "applecare",
+            "consultative", "crm", "kpi", "kpis", "biology", "laboratory", "research",
+        }:
+            add(w)
+
+    # Known high-signal multi-word phrases if present in JD
+    phrase_candidates = [
+        "Large Language Models", "Prompt Engineering", "Quality Assurance", "Natural Language Processing",
+        "Data Annotation", "REST APIs", "Modern Standard Arabic", "Saudi dialect", "Saudi Arabic",
+        "multi-agent", "GPU performance", "Customer Experience", "Product Demonstrations",
+        "Customer Needs Assessment", "Consultative Selling", "Sales Targets", "Apple Ecosystem",
+    ]
+    jd_lower = jd_text.lower()
+    for ph in phrase_candidates:
+        if ph.lower() in jd_lower:
+            add(ph)
+
+    return terms
+
+
+def run_jd_match(full_text: str, jd_path: Path) -> list[CheckResult]:
+    jd_text = jd_path.read_text(encoding="utf-8")
+    jd_terms = extract_jd_terms(jd_text)
+    cv_norm = re.sub(r"\s+", " ", full_text).lower()
+
+    matched = []
+    missing = []
+    for t in jd_terms:
+        pat = re.escape(t.lower())
+        if re.search(rf"(?<!\w){pat}(?!\w)", cv_norm):
+            matched.append(t)
+        else:
+            missing.append(t)
+
+    total = len(jd_terms)
+    pct = (len(matched) / total * 100.0) if total > 0 else 0.0
+    status = "PASS" if pct >= 65.0 else ("WARN" if pct >= 45.0 else "FAIL")
+
+    results = [
+        CheckResult(
+            status,
+            "JD Keyword Coverage",
+            f"Matched {len(matched)}/{total} extracted JD terms ({pct:.0f}%). "
+            f"Matched: {', '.join(matched[:15])}{'...' if len(matched) > 15 else ''}.",
+        )
+    ]
+    if missing:
+        results.append(
+            CheckResult(
+                "INFO",
+                "JD Missing Terms (Verify Honestly)",
+                f"Not found in CV: {', '.join(missing[:15])}. Add ONLY if genuinely true; never fabricate gaps.",
+            )
+        )
+
+    # Keyword stuffing check (any single domain word repeated > 8 times)
+    cv_words = [w.lower() for w in re.findall(r"[A-Za-z]{4,}", full_text) if w.lower() not in STOPWORDS]
+    stuffed = [(w, c) for w, c in Counter(cv_words).most_common(5) if c > 8]
+    if stuffed:
+        results.append(
+            CheckResult(
+                "WARN",
+                "Keyword Stuffing Guard",
+                f"High repetition detected: {', '.join(f'{w} ({c}x)' for w, c in stuffed)}. Ensure phrasing reads naturally.",
+            )
+        )
+    else:
+        results.append(CheckResult("PASS", "Keyword Stuffing Guard", "Keyword repetition density is natural (max non-stopword count ≤ 8)."))
+
+    return results
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run 15-check automated ATS verification on a PDF or DOCX CV.")
+    parser.add_argument("cv_file", type=Path, help="Path to .pdf or .docx CV file")
+    parser.add_argument("--jd", type=Path, default=None, help="Optional Job Description .txt file for keyword matching")
+    parser.add_argument("--target-pages", type=int, default=None, help="Expected exact page count (PDF only)")
+    parser.add_argument("--dump-text", action="store_true", help="Print extracted plain text stream (simulates Notepad copy-paste test)")
+    parser.add_argument("--render-dir", type=Path, default=None, help="Optional directory to render PDF page PNGs for visual inspection")
+    args = parser.parse_args()
+
+    if not args.cv_file.is_file():
+        print(f"ERROR: File not found: {args.cv_file}", file=sys.stderr)
+        return 2
+
+    suffix = args.cv_file.suffix.lower()
+    if suffix == ".pdf":
+        full_text, uris, struct_results = inspect_pdf(args.cv_file, args.target_pages, args.render_dir)
+    elif suffix == ".docx":
+        full_text, uris, struct_results = inspect_docx(args.cv_file)
+    else:
+        print(f"ERROR: Unsupported file type '{suffix}'. Provide .pdf or .docx.", file=sys.stderr)
+        return 2
+
+    all_results = run_content_and_unicode_checks(args.cv_file, full_text, uris) + struct_results
+    if args.jd:
+        if not args.jd.is_file():
+            print(f"ERROR: JD file not found: {args.jd}", file=sys.stderr)
+            return 2
+        all_results.extend(run_jd_match(full_text, args.jd))
+
+    print(f"\n=== ATS AUDIT REPORT: {args.cv_file.name} ===")
+    counts = Counter(r.status for r in all_results)
+    for r in all_results:
+        print(f"[{r.status:4s}] {r.name}: {r.detail}")
+    print(f"--- Summary: {counts['PASS']} PASS | {counts['WARN']} WARN | {counts['FAIL']} FAIL | {counts['INFO']} INFO ---\n")
+
+    if args.dump_text:
+        print("=== EXTRACTED PLAIN TEXT STREAM (READING ORDER CHECK) ===")
+        print(full_text)
+        print("=== END EXTRACTED TEXT ===\n")
+
+    return 1 if counts["FAIL"] > 0 else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

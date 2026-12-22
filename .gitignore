@@ -1,0 +1,18 @@
+# Generated CVs & build outputs (keep personal CVs untracked)
+output/
+dist/
+build/
+*.pdf
+*.docx
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
