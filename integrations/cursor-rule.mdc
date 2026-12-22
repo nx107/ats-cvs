@@ -1,0 +1,20 @@
+---
+description: ATS-compliant CV and resume engineering, JD tailoring, PDF/DOCX compilation, and 15-check automated auditing (English LTR and Arabic RTL).
+globs:
+  - "**/*cv*.json"
+  - "**/*resume*.json"
+  - "**/*master-cv*.md"
+alwaysApply: false
+---
+
+# ATS CV Builder Rule (Cursor)
+
+When the user asks to create, tailor, rewrite, build, or audit a CV or resume:
+
+1. Read `.agents/skills/ats-cv-builder/SKILL.md` first and follow its 12 invariants and 7-phase workflow strictly.
+2. Never invent metrics, job titles, dates, skills, or credentials. Avoid AI-slop clichés (`spearheaded`, `synergized`, `leveraged`, `cutting-edge`, `results-driven`, `meticulously`).
+3. Author CV content in structured JSON conforming to `.agents/skills/ats-cv-builder/resources/cv-data.schema.json`.
+4. Compile both formats from the single JSON source:
+   - `python3 .agents/skills/ats-cv-builder/scripts/build_pdf.py <cv.json> <out.pdf>`
+   - `python3 .agents/skills/ats-cv-builder/scripts/build_docx.py <cv.json> <out.docx>`
+5. Verify both outputs with `python3 .agents/skills/ats-cv-builder/scripts/audit_ats.py <file> [--jd <jd.txt>] --dump-text` and resolve every `FAIL` before finishing.

@@ -161,14 +161,16 @@ Apply the complete writing playbook in [Content Writing & Action Verbs](./refere
 
 ### Phase 6: Structured Build Pipeline
 
+*(Replace `<skill-dir>` below with the folder containing this `SKILL.md` — e.g., `.agents/skills/ats-cv-builder` in this repo, or `~/.claude/skills/ats-cv-builder`, `~/.codex/skills/ats-cv-builder`, `~/.openclaw/skills/ats-cv-builder`, `.github/skills/ats-cv-builder` when installed elsewhere.)*
+
 1. Author the tailored CV data file as JSON conforming to [cv-data.schema.json](./resources/cv-data.schema.json) (see [sample-cv-ai-track.json](./examples/sample-cv-ai-track.json) for a complete reference).
 2. Compile the ATS-pure PDF via Typst (ligatures disabled, clean Unicode, clickable URLs, zero tables):
    ```bash
-   python3 .agents/skills/ats-cv-builder/scripts/build_pdf.py <cv-data.json> <output.pdf>
+   python3 <skill-dir>/scripts/build_pdf.py <cv-data.json> <output.pdf>
    ```
 3. Build the synchronized ATS-pure DOCX (right-aligned tab stops, zero tables, zero text boxes, zero header/footer contact traps):
    ```bash
-   python3 .agents/skills/ats-cv-builder/scripts/build_docx.py <cv-data.json> <output.docx>
+   python3 <skill-dir>/scripts/build_docx.py <cv-data.json> <output.docx>
    ```
    *(If `typst` is unavailable in another environment, deliver the `python-docx` `.docx` and instruct the user to export PDF via Word/Google Docs "Save As / Export PDF", never "Print to PDF".)*
 
@@ -178,8 +180,8 @@ No CV is complete until all four gates pass:
 
 1. **Gate 1 — Automated ATS Audit Script** (run on BOTH `.pdf` and `.docx`; pass `--jd <jd.txt>` whenever targeting a specific posting):
    ```bash
-   python3 .agents/skills/ats-cv-builder/scripts/audit_ats.py <output.pdf> --jd <jd.txt> --dump-text
-   python3 .agents/skills/ats-cv-builder/scripts/audit_ats.py <output.docx> --jd <jd.txt>
+   python3 <skill-dir>/scripts/audit_ats.py <output.pdf> --jd <jd.txt> --dump-text
+   python3 <skill-dir>/scripts/audit_ats.py <output.docx> --jd <jd.txt>
    ```
    - Fix every `FAIL` (must be `0 FAIL`).
    - Review and resolve every `WARN` (orphan page spill, weak bullet openers, AI-slop terms, inconsistent dates, missing high-priority JD keywords, slash-glued tokens, ligatures, hidden URLs).

@@ -110,16 +110,64 @@ flowchart LR
     style F fill:#2438C8,stroke:#14183A,color:#FFFFFF
 ```
 
-## AI Agent Skill
+## Works With
 
-This repository includes a `SKILL.md` package at [`.agents/skills/ats-cv-builder/SKILL.md`](./.agents/skills/ats-cv-builder/SKILL.md), automatically discovered by coding agents that support `.agents/skills/`.
+<!-- Platform icons from @lobehub/icons-static-svg@1.107.0 (original monochrome paths, fill #FFFFFF / #14183A) -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/claude-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/logos/claude-light.svg" />
+    <img src="assets/logos/claude-light.svg" height="32" alt="Claude" />
+  </picture>&nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/claudecode-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/logos/claudecode-light.svg" />
+    <img src="assets/logos/claudecode-light.svg" height="32" alt="Claude Code" />
+  </picture>&nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/codex-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/logos/codex-light.svg" />
+    <img src="assets/logos/codex-light.svg" height="32" alt="Codex" />
+  </picture>&nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/gemini-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/logos/gemini-light.svg" />
+    <img src="assets/logos/gemini-light.svg" height="32" alt="Gemini" />
+  </picture>&nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/cursor-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/logos/cursor-light.svg" />
+    <img src="assets/logos/cursor-light.svg" height="32" alt="Cursor" />
+  </picture>&nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/githubcopilot-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/logos/githubcopilot-light.svg" />
+    <img src="assets/logos/githubcopilot-light.svg" height="32" alt="GitHub Copilot" />
+  </picture>&nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/openclaw-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/logos/openclaw-light.svg" />
+    <img src="assets/logos/openclaw-light.svg" height="32" alt="OpenClaw" />
+  </picture>
+</p>
 
-Copy the skill folder into another repository to reuse it anywhere:
+### Install Into Your AI Tool
 
 ```bash
-mkdir -p /path/to/your-project/.agents/skills
-cp -r .agents/skills/ats-cv-builder /path/to/your-project/.agents/skills/
+# Auto-install globally into all detected local agents (Claude Code, Codex, Gemini, OpenClaw, Hermes, Pi, OpenCode)
+python3 .agents/skills/ats-cv-builder/scripts/install.py --all-detected
+
+# Or install to specific platforms
+python3 .agents/skills/ats-cv-builder/scripts/install.py --target claude-code --target codex --target gemini --target openclaw
+
+# Project-scoped IDE rules (Cursor, GitHub Copilot, Windsurf, Cline, Roo Code)
+python3 .agents/skills/ats-cv-builder/scripts/install.py --target cursor --target copilot --project /path/to/repo
+
+# List all supported targets
+python3 .agents/skills/ats-cv-builder/scripts/install.py --list
 ```
+
+For web chat apps without local filesystem access, paste [integrations/universal-system-prompt.md](./integrations/universal-system-prompt.md) into a Project, Gem, or Custom GPT.
 
 Example prompts:
 
@@ -159,6 +207,7 @@ Several of the 15 check categories emit separate sub-checks—Contact (email and
 
 ```text
 ats-cvs/
-├── .agents/   # ats-cv-builder skill (SKILL.md, references, templates, scripts, examples)
-└── assets/    # Banner, avatar, and EN/AR output previews
+├── .agents/       # ats-cv-builder skill (SKILL.md, references, templates, scripts, examples)
+├── assets/        # Banner, avatar, platform logos (@lobehub/icons-static-svg@1.107.0), and previews
+└── integrations/  # Universal chat prompt, GrokBot skill, and IDE rule adapters
 ```
