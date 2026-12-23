@@ -55,6 +55,9 @@ FILL_TARGET_HIGH = 0.95
 # Smallest acceptable clear gaps (points) between a title and its sub-line, and a sub-line and bullets.
 MIN_TITLE_SUB_GAP = 3.0
 MIN_SUB_BULLET_GAP = 3.0
+# Smallest clear gap (points) before a new entry in an entry section (Experience, Internships,
+# Projects, Education, Volunteer): a title glued to the previous entry's last line is caught here.
+MIN_ENTRY_GAP = 6.0
 # Headings whose entries are simple lists that must be regular-weight bulleted lines (EN + AR).
 LIST_HEADINGS = {
     "courses", "courses & workshops", "training", "workshops", "certifications",
@@ -133,6 +136,22 @@ CANONICAL_HEADINGS_AR = {
     "الأبحاث والمنشورات",
     "العضويات المهنية",
 }
+
+# Sections whose entries are title/sub-line/bullet blocks. A new entry title in one of these must
+# sit at least MIN_ENTRY_GAP points below whatever ended the previous entry.
+ENTRY_SECTIONS = {
+    "experience", "professional experience", "work experience", "employment history",
+    "internship", "internships", "internships & practical experience", "practical experience",
+    "clinical experience", "clinical rotations",
+    "projects", "key projects", "selected projects",
+    "education",
+    "volunteer experience",
+    "الخبرات العملية", "الخبرة العملية", "التدريب العملي", "التدريب العملي والسريري",
+    "التدريب السريري", "سنة الامتياز", "المشاريع", "التعليم", "المؤهلات العلمية",
+    "العمل التطوعي",
+}
+# Bold inline labels inside an entry that are not a new entry title (checked in EN and AR text).
+INLINE_LABELS = ("technologies:", "relevant coursework:", "التقنيات:", "المقررات ذات الصلة:")
 
 WEAK_OPENERS = [
     r"\bresponsible for\b",
@@ -278,12 +297,14 @@ def page_rows(page) -> list[dict]:
             spans = [s for s in ln["spans"] if s["text"].strip()]
             if not spans:
                 continue
-            bold = all(("bold" in s["font"].lower()) or bool(s["flags"] & 16) for s in spans)
+            span_bold = [("bold" in s["font"].lower()) or bool(s["flags"] & 16) for s in spans]
+            bold = all(span_bold)
             lines.append({
                 "text": "".join(s["text"] for s in ln["spans"]).strip(),
                 "top": ln["bbox"][1], "bottom": ln["bbox"][3], "left": ln["bbox"][0],
                 "size": max(s["size"] for s in spans),
                 "bold": bold,
+                "has_bold": any(span_bold),
             })
     lines.sort(key=lambda ln: (ln["top"], ln["left"]))
     rows: list[dict] = []
@@ -295,6 +316,7 @@ def page_rows(page) -> list[dict]:
                 prev["top"], prev["bottom"] = min(prev["top"], ln["top"]), max(prev["bottom"], ln["bottom"])
                 prev["text"] = f"{prev['text']}   {ln['text']}" if ln["left"] >= prev["left"] else f"{ln['text']}   {prev['text']}"
                 prev["bold"] = prev["bold"] and ln["bold"]
+                prev["has_bold"] = prev["has_bold"] or ln["has_bold"]
                 prev["size"] = max(prev["size"], ln["size"])
                 continue
         rows.append(dict(ln))
@@ -330,10 +352,30 @@ RHYTHM_LIMITS = (
 )
 
 
+def _entry_start_flags(rows: list[dict], kinds: list[str]) -> list[bool]:
+    """Rows that start a new entry in an entry section (an entry title, not an inline label)."""
+    flags: list[bool] = []
+    section = ""
+    for row, kind in zip(rows, kinds):
+        if kind == "heading":
+            section = heading_key(row["text"])
+            flags.append(False)
+            continue
+        text = row["text"].strip().lower()
+        is_entry = (
+            section in ENTRY_SECTIONS
+            and bool(row.get("has_bold", row.get("bold")))
+            and not any(label in text for label in INLINE_LABELS)
+        )
+        flags.append(is_entry)
+    return flags
+
+
 def rhythm_issues(rows: list[dict], where: str = "") -> list[str]:
     """Flag cramped gaps. Each row needs text, bold and `gap` (clear points to the next row)."""
     issues: list[str] = []
     kinds = classify_rows(rows)
+    entry_starts = _entry_start_flags(rows, kinds)
     for idx, (cur, nxt) in enumerate(zip(rows, rows[1:])):
         gap = cur.get("gap")
         if gap is None:
@@ -345,6 +387,8 @@ def rhythm_issues(rows: list[dict], where: str = "") -> list[str]:
                 above = "heading" if want_cur == "heading" else want_cur
                 issues.append(f"{where}'{nxt['text'][:32]}…' sits only {gap:.1f}pt below its {above}")
             break
+        if entry_starts[idx + 1] and kinds[idx] != "heading" and gap < MIN_ENTRY_GAP:
+            issues.append(f"{where}'{nxt['text'][:32]}…' sits only {gap:.1f}pt below the previous entry")
     return issues
 
 
@@ -370,6 +414,16 @@ def _para_is_bold(paragraph) -> bool:
         if run.text.strip():
             lead.append(run)
     return bool(lead) and all(bool(r.bold) for r in lead)
+
+
+def _para_has_bold(paragraph) -> bool:
+    """True when any run before a tab (the left-hand text, not a right-aligned date) is bold."""
+    for run in paragraph.runs:
+        if "\t" in run.text:
+            break
+        if run.text.strip() and run.bold:
+            return True
+    return False
 
 
 def _para_first_size(paragraph) -> float | None:
@@ -428,7 +482,12 @@ def docx_spacing_rhythm_issues(paragraphs) -> list[str]:
     """Cramped gaps in a DOCX, measured from paragraph spacing (before/after) in points."""
     rows = []
     for cur, nxt in zip(paragraphs, paragraphs[1:]):
-        rows.append({"text": cur.text.strip(), "bold": _para_is_bold(cur), "gap": _para_gap_pt(cur, nxt)})
+        rows.append({
+            "text": cur.text.strip(),
+            "bold": _para_is_bold(cur),
+            "has_bold": _para_has_bold(cur),
+            "gap": _para_gap_pt(cur, nxt),
+        })
     return rhythm_issues(rows)
 
 
@@ -567,7 +626,7 @@ def inspect_pdf(path: Path, target_pages: int | None, render_dir: Path | None) -
     if rhythm:
         results.append(CheckResult("WARN", "Spacing Rhythm", f"{len(rhythm)} cramped gap(s): " + "; ".join(rhythm[:4]) + ". Open up the gap under titles and headings, or loosen meta.spacing_scale."))
     else:
-        results.append(CheckResult("PASS", "Spacing Rhythm", "Clear gaps under the name, headings, titles and sub-lines."))
+        results.append(CheckResult("PASS", "Spacing Rhythm", "Clear gaps under the name, headings, titles and sub-lines, and between entries."))
 
     # Course / training lists must be regular-weight bulleted lines, not restated in the summary
     all_rows = [row for page in doc for row in page_rows(page)]
@@ -672,7 +731,7 @@ def inspect_docx(path: Path) -> tuple[str, list[str], list[CheckResult]]:
     if rhythm:
         results.append(CheckResult("WARN", "Spacing Rhythm", f"{len(rhythm)} cramped gap(s): " + "; ".join(rhythm[:4]) + ". Open up the gap under titles and headings, or loosen meta.spacing_scale."))
     else:
-        results.append(CheckResult("PASS", "Spacing Rhythm", "Clear gaps under the name, headings, titles and sub-lines."))
+        results.append(CheckResult("PASS", "Spacing Rhythm", "Clear gaps under the name, headings, titles and sub-lines, and between entries."))
 
     style, has_list, names = list_style_issues([p.text.strip() for p in paras], [_para_is_bold(p) for p in paras])
     results.extend(list_section_results(full_text, style, has_list, names))

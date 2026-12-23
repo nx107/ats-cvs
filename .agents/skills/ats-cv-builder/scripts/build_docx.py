@@ -97,8 +97,8 @@ SPACING_TOKENS = {
     "heading_above": 1.35,
     "heading_below": 0.75,
 }
-NAME_GAP_EM = 0.5        # under the 20pt name, in em of the name (never below 9pt)
-NAME_MIN_GAP_PT = 9.0
+NAME_GAP_EM = 0.5        # under the 20pt name, in em of the name (never below 10.5pt raw)
+NAME_MIN_GAP_PT = 10.5
 NAME_OVERLAP_PT = 5.1    # descender of the 20pt name + ascender of the line under it, as measured
 
 # Line sizes, identical to resources/ats-cv.typ. The name is fixed; the headline and headings are
@@ -120,6 +120,10 @@ MIN_ROW_GAP_EM = 0.42
 # `overlap-em` and `min-raw`): 0.40em in Latin text, 0.50em in Arabic.
 STRUCTURAL_OVERLAP_EM = 0.40
 STRUCTURAL_OVERLAP_EM_AR = 0.50
+# Entries sit clearly apart from the previous entry (the template's gap-entry floor: +0.40em
+# above the structural floor), and header lines stay slightly more open (+0.15em: gap-head).
+ENTRY_EXTRA_EM = 0.40
+HEAD_EXTRA_EM = 0.15
 TWIP_PT = 0.05  # Word stores paragraph spacing in twentieths of a point
 
 # Word's line box is taller than the glyphs (WORD_LINE_FACTOR) and the extra leading of multiple
@@ -319,17 +323,18 @@ def build_docx(data: dict, output_path: Path) -> None:
         plus a hair for Word's twip rounding."""
         return max(1.5, MIN_CLEAR_GAP_PT + TWIP_PT - audit_top_leading(size))
 
-    def gap_pt(token: float, below: float | None = None, floor: float | None = None, min_em: float | None = None) -> float:
+    def gap_pt(token: float, below: float | None = None, floor: float | None = None, min_em: float | None = None, extra_em: float = 0.0) -> float:
         """Paragraph spacing (pt) that looks like the template's `gap(token)` in the rendered PDF.
 
         `below` is the font size of the line that follows the gap. `min_em` is a floor for the raw
         em gap, the template's `calc.max(...)` for bullet spacing. Without it the gap is a structural
-        one and gets the template's floor: 3pt of clear space plus the overlap of the two lines.
+        one and gets the template's floor: 3pt of clear space plus the overlap of the two lines;
+        `extra_em` raises that floor the same way the template's gap-entry / gap-head do.
         """
         size = base_pt if below is None else below
         raw = token * spacing_scale if min_em is None else max(token * spacing_scale, min_em)
         if floor is None:
-            raw = max(raw, structural_overlap_em + MIN_CLEAR_GAP_PT / base_pt)
+            raw = max(raw, structural_overlap_em + MIN_CLEAR_GAP_PT / base_pt + extra_em)
         minimum = clear_floor(size) if floor is None else floor
         value = (raw - TYPE_OVERLAP) * base_pt - top_leading(size)
         return round(max(minimum, value), 2)
@@ -436,7 +441,7 @@ def build_docx(data: dict, output_path: Path) -> None:
             shown += 1
 
     def entry_gap(idx: int) -> float:
-        return gap_pt(SPACING_TOKENS["entry"], base_pt) if idx > 0 else 0.0
+        return gap_pt(SPACING_TOKENS["entry"], base_pt, extra_em=ENTRY_EXTRA_EM) if idx > 0 else 0.0
 
     def body_gap(has_sub: bool, below: float) -> float:
         """Gap from an entry header to the lines under it: from the secondary line when there is
@@ -481,7 +486,7 @@ def build_docx(data: dict, output_path: Path) -> None:
         c1_parts.append((_s(contact.get("email")), f"mailto:{_s(contact.get('email'))}"))
 
     if c1_parts:
-        c1_before = gap_pt(SPACING_TOKENS["sub_body"], date_pt) if headline else name_before(date_pt)
+        c1_before = gap_pt(SPACING_TOKENS["sub_body"], date_pt, extra_em=HEAD_EXTRA_EM) if headline else name_before(date_pt)
         p_c1 = para(before=c1_before)
         for idx, (lbl, href) in enumerate(c1_parts):
             if idx > 0:
@@ -500,7 +505,7 @@ def build_docx(data: dict, output_path: Path) -> None:
             if lbl:
                 link_parts.append((lbl, _s(item.get("url"))))
     if link_parts:
-        p_c2 = para(before=gap_pt(SPACING_TOKENS["contact"], date_pt, floor=0.5, min_em=MIN_ROW_GAP_EM))
+        p_c2 = para(before=gap_pt(SPACING_TOKENS["contact"], date_pt, extra_em=HEAD_EXTRA_EM))
         for idx, (lbl, href) in enumerate(link_parts):
             if idx > 0:
                 sep = p_c2.add_run(" | ")

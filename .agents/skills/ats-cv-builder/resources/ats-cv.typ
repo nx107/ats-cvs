@@ -33,7 +33,13 @@
 #let overlap-em = if is-ar { 0.50 } else { 0.40 }
 #let min-raw = min-clear + overlap-em * base-size
 #let gap(x) = v(calc.max(x * sp * base-size, min-raw))
-// List rows, skill groups and contact lines are never tighter than nominal bullets (0.42em).
+// Entries are clearly separated: the gap before an entry after the first never drops below
+// min-raw + 0.40em, so a title is never glued to the previous entry's last line (technologies,
+// last bullet or sub-line). Header lines stay slightly more open than body gaps:
+// min-raw + 0.15em. build_docx.py holds the same two floors (ENTRY_EXTRA_EM, HEAD_EXTRA_EM).
+#let gap-entry(x) = v(calc.max(x * sp * base-size, min-raw + 0.40 * base-size))
+#let gap-head(x) = v(calc.max(x * sp * base-size, min-raw + 0.15 * base-size))
+// List rows and skill groups are never tighter than nominal bullets (0.42em).
 #let gap-small(x) = v(calc.max(x * sp * base-size, 0.42 * base-size))
 #let present-word = if is-ar { "حتى الآن" } else { "Present" }
 #let progress-word = if is-ar { "قيد التنفيذ" } else { "In progress" }
@@ -131,8 +137,8 @@
 #let t-contact = 0.6
 #let name-size = 20pt
 // Spacing under a line is eaten by that line's own descender box (~0.25em), so the gap under the
-// large name is sized from the name, not from the body font: ~4pt clear at spacing_scale 0.85.
-#let name-gap = calc.max(9.0pt, 0.5 * name-size * sp)
+// large name is sized from the name, not from the body font: at least 10.5pt raw (~5pt clear).
+#let name-gap = calc.max(10.5pt, 0.5 * name-size * sp)
 
 // Secondary type sizes. Each is capped at the body size, so a small body (9.5 pt) never shows a
 // date or employer line larger than its own text. They are whole half-points because that is the
@@ -221,7 +227,7 @@
 ]
 
 #if line1-items.len() > 0 [
-  #if headline != "" { gap(t-sub-body) } else { v(name-gap) }
+  #if headline != "" { gap-head(t-sub-body) } else { v(name-gap) }
   #block(width: 100%)[
     #text(size: date-size, line1-items.join([ | ]))
   ]
@@ -241,7 +247,7 @@
 }
 
 #if line2-items.len() > 0 [
-  #gap-small(t-contact)
+  #gap-head(t-contact)
   #block(width: 100%)[
     #text(size: date-size, line2-items.join([ | ]))
   ]
@@ -262,7 +268,7 @@
   if items.len() > 0 {
     render-heading(section-title("experience"))
     for (idx, role) in items.enumerate() {
-      if idx > 0 { gap(t-entry) }
+      if idx > 0 { gap-entry(t-entry) }
       let comp = role.at("company", default: "")
       let loc = role.at("location", default: "")
       let sub-text = if loc != "" { comp + " – " + loc } else { comp }
@@ -288,7 +294,7 @@
   if items.len() > 0 {
     render-heading(section-title("internships"))
     for (idx, item) in items.enumerate() {
-      if idx > 0 { gap(t-entry) }
+      if idx > 0 { gap-entry(t-entry) }
       let org = item.at("organization", default: "")
       let dept = item.at("department", default: "")
       let loc = item.at("location", default: "")
@@ -319,7 +325,7 @@
   if items.len() > 0 {
     render-heading(section-title("projects"))
     for (idx, proj) in items.enumerate() {
-      if idx > 0 { gap(t-entry) }
+      if idx > 0 { gap-entry(t-entry) }
       let title-part = [
         #text(weight: "bold", proj.at("name", default: ""))
         #if proj.at("role", default: "") != "" [ – #text(style: if is-ar { "normal" } else { "italic" }, proj.at("role")) ]
@@ -370,7 +376,7 @@
   if items.len() > 0 {
     render-heading(section-title("education"))
     for (idx, edu) in items.enumerate() {
-      if idx > 0 { gap(t-entry) }
+      if idx > 0 { gap-entry(t-entry) }
       let inst = edu.at("institution", default: "")
       let loc = edu.at("location", default: "")
       let line2 = if loc != "" { inst + " – " + loc } else { inst }
@@ -487,7 +493,7 @@
   if items.len() > 0 {
     render-heading(section-title("volunteer"))
     for (idx, v-item) in items.enumerate() {
-      if idx > 0 { gap(t-entry) }
+      if idx > 0 { gap-entry(t-entry) }
       let d = date-range(v-item.at("start_date", default: ""), v-item.at("end_date", default: ""))
       entry-head(
         [#text(weight: "bold", v-item.at("role", default: "")) – #v-item.at("organization", default: "")],

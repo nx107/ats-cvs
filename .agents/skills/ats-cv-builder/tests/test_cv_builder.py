@@ -119,6 +119,7 @@ class NursingInternRegressionTests(unittest.TestCase):
         rows = audit_ats.page_rows(doc[0])
         kinds = audit_ats.classify_rows(rows)
         gaps = [rows[i]["top"] - rows[i - 1]["bottom"] for i in range(1, len(rows)) if kinds[i] == "heading"]
+        self.assertEqual(audit_ats.pdf_spacing_rhythm_issues(doc), [])
         doc.close()
         self.assertGreaterEqual(len(gaps), 5)
         self.assertLess(max(gaps) - min(gaps), 1.0, gaps)
@@ -145,6 +146,8 @@ class LayoutAndParityTests(unittest.TestCase):
             self.assertEqual(build_docx.SPACING_TOKENS[name], value, name)
         self.assertIn("gap(%.2f)" % build_docx.SPACING_TOKENS["heading_above"], typ)
         self.assertIn("gap(%.2f)" % build_docx.SPACING_TOKENS["heading_below"], typ)
+        self.assertIn("%.2f * base-size" % build_docx.ENTRY_EXTRA_EM, typ)
+        self.assertIn("%.2f * base-size" % build_docx.HEAD_EXTRA_EM, typ)
 
         import docx
 
@@ -162,6 +165,16 @@ class LayoutAndParityTests(unittest.TestCase):
                     else:
                         self.assertEqual(cur.paragraph_format.space_after.pt, 0.0, cur.text[:40])
                 self.assertEqual(len(heading_gaps), 1, heading_gaps)
+
+    def test_audit_flags_missing_entry_gap(self):
+        rows = [
+            {"text": "PROJECTS", "bold": True, "has_bold": True, "gap": 8.0},
+            {"text": "First Project   Jan 2025 – Present", "bold": False, "has_bold": True, "gap": 4.1},
+            {"text": "Technologies: Python, Git", "bold": False, "has_bold": True, "gap": 4.1},
+            {"text": "LocalNode — Inference Server   Aug 2024 – Present", "bold": False, "has_bold": True, "gap": 8.0},
+        ]
+        issues = audit_ats.rhythm_issues(rows)
+        self.assertTrue(any("previous entry" in i for i in issues), issues)
 
 
 if __name__ == "__main__":
