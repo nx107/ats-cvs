@@ -26,9 +26,11 @@ SKILL_DIR = Path(__file__).resolve().parent.parent
 TEMPLATE_PATH = SKILL_DIR / "resources" / "ats-cv.typ"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import cv_spacing  # noqa: E402
 from audit_ats import (  # noqa: E402
     FILL_TARGET_HIGH,
     FILL_TARGET_LOW,
+    pdf_line_spacing_violations,
     pdf_spacing_rhythm_issues,
     text_area_fill,
 )
@@ -69,7 +71,15 @@ def check_font_available(typst_bin: str, font_family: str) -> bool:
 
 def compile_pdf(typst_bin: str, template: Path, data: dict, out_pdf: Path) -> subprocess.CompletedProcess:
     compact_json = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    cmd = [typst_bin, "compile", "--input", f"data_json={compact_json}", str(template), str(out_pdf)]
+    # The shared spacing helper resolves every gap (and the rule floor) once for both builders;
+    # the Typst template only consumes these values.
+    spacing_json = json.dumps(cv_spacing.build_plan(data.get("meta", {}) or {}), separators=(",", ":"))
+    cmd = [
+        typst_bin, "compile",
+        "--input", f"data_json={compact_json}",
+        "--input", f"spacing_json={spacing_json}",
+        str(template), str(out_pdf),
+    ]
     return subprocess.run(cmd, capture_output=True, text=True, check=False)
 
 
@@ -85,7 +95,11 @@ def measure_pdf(pdf: Path) -> tuple[int, float, int] | None:
         return None
     doc = fitz.open(str(pdf))
     try:
-        return len(doc), text_area_fill(doc[-1])[0], len(pdf_spacing_rhythm_issues(doc))
+        # "Cramped" includes the line-spacing rule: every consecutive line pair must keep the
+        # wrapped-paragraph leading (+ the item gap between separate items). The balancer can never
+        # accept a layout that violates it.
+        cramped = len(pdf_spacing_rhythm_issues(doc)) + len(pdf_line_spacing_violations(doc))
+        return len(doc), text_area_fill(doc[-1])[0], cramped
     finally:
         doc.close()
 
@@ -243,10 +257,16 @@ def auto_balance(typst_bin: str, template: Path, data: dict) -> tuple[dict, str]
                 f"overflowing; it is delivered as authored. {values(data)}"
             )
         if best_res[1][1] > FILL_HIGH:
-            fitted = "tightened layout to fit one page" if direction < 0 else "loosened layout"
+            if direction < 0 and start[1][0] > 1:
+                fitted = "tightened layout to fit one page"
+            elif direction < 0:
+                fitted = "tightened layout"
+            else:
+                fitted = "loosened layout"
             return best_res[0], (
                 f"{fitted} ({describe(start)} -> {describe(best_res)}), but the page is fuller than ideal "
-                f"{values(best_res[0])}. Shorten wording if you want more clearance at the bottom."
+                f"{values(best_res[0])}. Spacing is held at the shared rule floor; shorten wording if you want "
+                f"more clearance at the bottom."
             )
         return best_res[0], (
             f"{action} layout as far as it can go ({describe(start)} -> {describe(best_res)}), but the page is "

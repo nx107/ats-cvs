@@ -16,31 +16,18 @@
 #let paper-size = if meta.at("page_size", default: "a4") == "letter" { "us-letter" } else { "a4" }
 #let margin-mm = meta.at("margin_mm", default: 15.0) * 1mm
 #let base-size = meta.at("font_size_pt", default: 10.2) * 1pt
-#let line-lead = if is-ar { 0.68em } else { (meta.at("line_spacing", default: 1.14) - 0.50) * 1em }
 #let font-choice = meta.at("font_family", default: if is-ar { "Arial" } else { "Arial" })
 #let list-sep = if is-ar { "، " } else { ", " }
 
-// Layout-only spacing scale (never content). Tuned automatically by build_pdf.py to balance page fill.
-#let sp = meta.at("spacing_scale", default: 1.0)
-// Floor for every structural gap() (title->subline, subline->body, entry->entry, heading): the clear
-// whitespace never drops below this, whatever meta.spacing_scale is, so tightening a layout can
-// never glue the employer line onto its title. The overlap is the descender + ascender of adjacent
-// lines that eats into a raw gap (the same constants build_docx.py uses).
-#let min-clear = 3.0pt
-// overlap-em was measured at the floor with the recommended fonts, taking the worst pair and size:
-// 0.34em (Georgia 9.5pt, title -> employer line) in Latin text, and 0.44em in Arabic, where the
-// diacritic marks of a bullet rise above the letters. 0.06em is left as spare.
-#let overlap-em = if is-ar { 0.50 } else { 0.40 }
-#let min-raw = min-clear + overlap-em * base-size
-#let gap(x) = v(calc.max(x * sp * base-size, min-raw))
-// Entries are clearly separated: the gap before an entry after the first never drops below
-// min-raw + 0.40em, so a title is never glued to the previous entry's last line (technologies,
-// last bullet or sub-line). Header lines stay slightly more open than body gaps:
-// min-raw + 0.15em. build_docx.py holds the same two floors (ENTRY_EXTRA_EM, HEAD_EXTRA_EM).
-#let gap-entry(x) = v(calc.max(x * sp * base-size, min-raw + 0.40 * base-size))
-#let gap-head(x) = v(calc.max(x * sp * base-size, min-raw + 0.15 * base-size))
-// List rows and skill groups are never tighter than nominal bullets (0.42em).
-#let gap-small(x) = v(calc.max(x * sp * base-size, 0.42 * base-size))
+// Vertical rhythm comes from ONE shared helper: scripts/cv_spacing.py resolves every gap in
+// points (the wrapped-paragraph leading floor, the small gap between separate items, the design
+// tokens and the clear-space floors) and build_pdf.py passes the plan in as `spacing_json`.
+// This template has no spacing math of its own, so the PDF and the DOCX (build_docx.py imports
+// the same helper) follow the same rule: every pair of consecutive lines sits at least the
+// wrapped-paragraph leading apart, and separate items get that plus a small gap.
+#assert("spacing_json" in sys.inputs, message: "ats-cv.typ must be compiled through scripts/build_pdf.py (it supplies spacing_json)")
+#let space = json(bytes(sys.inputs.at("spacing_json")))
+#let gap(name) = v(space.at(name) * 1pt)
 #let present-word = if is-ar { "حتى الآن" } else { "Present" }
 #let progress-word = if is-ar { "قيد التنفيذ" } else { "In progress" }
 
@@ -101,6 +88,10 @@
 #set text(
   font: font-choice,
   size: base-size,
+  // Fixed line box (above the baseline) from the shared helper, so the wrapped-leading rule is the
+  // same for every font and language: baseline pitch = leading + line_box_em.
+  top-edge: space.at("line_box_em") * 1em,
+  bottom-edge: 0pt,
   fill: rgb("#111111"),
   lang: lang,
   dir: dir-mode,
@@ -110,7 +101,7 @@
 #set align(if is-ar { right } else { left })
 
 #set par(
-  leading: line-lead,
+  leading: space.at("leading_em") * 1em,
   spacing: if is-ar { 0.62em } else { 0.55em },
   justify: false,
 )
@@ -119,26 +110,16 @@
   marker: [•],
   indent: 0.35em,
   body-indent: 0.5em,
-  spacing: calc.max((if is-ar { 0.5em } else { 0.42em }) * sp, 0.34em),  // bullets never touch
+  spacing: space.at("bullet") * 1pt,  // rule floor from cv_spacing: wrapped leading + item gap
 )
 
-// All vertical rhythm comes from explicit gap() tokens, so no block adds hidden spacing.
+// All vertical rhythm comes from explicit gap() values from the shared helper, so no block adds
+// hidden spacing.
 #set block(above: 0pt, below: 0pt)
 
 #show link: it => text(fill: rgb("#111111"), it)
 
-// Spacing tokens (em, scaled by meta.spacing_scale). The SAME tokens drive every block:
-//   title->subline 0.7 · subline->body 0.85 · entry->entry 1.0 · heading above 1.35 / below 0.75
-//   header: name->headline 0.5em of the 20pt name (min 9pt) · headline->contact 0.85 · contact->contact 0.6
-#let t-title-sub = 0.7
-#let t-sub-body = 0.85
-#let t-entry = 1.0
-#let t-list-item = 0.55
-#let t-contact = 0.6
 #let name-size = 20pt
-// Spacing under a line is eaten by that line's own descender box (~0.25em), so the gap under the
-// large name is sized from the name, not from the body font: at least 10.5pt raw (~5pt clear).
-#let name-gap = calc.max(10.5pt, 0.5 * name-size * sp)
 
 // Secondary type sizes. Each is capped at the body size, so a small body (9.5 pt) never shows a
 // date or employer line larger than its own text. They are whole half-points because that is the
@@ -151,14 +132,14 @@
 
 // Section Heading (Single-column paragraph + thin bottom rule; zero tables)
 #let render-heading(title) = {
-  gap(1.35)
+  gap("heading_above")
   block(
     width: 100%,
     stroke: (bottom: 0.75pt + rgb("#333333")),
     inset: (bottom: 3.5pt),
     text(size: heading-size, weight: "bold", tracking: if is-ar { 0pt } else { 0.35pt }, title),
   )
-  gap(0.75)
+  gap("heading_below")
 }
 
 // Any entry with a start but no end is ongoing: "Start – Present". No dates at all -> nothing.
@@ -183,14 +164,14 @@
     block(width: 100%)[#left-content]
   }
   if sub != none {
-    gap(t-title-sub)
+    gap("title_sub")
     block(width: 100%)[#sub]
   }
 }
 
 // Gap from an entry header to the lines under it: from the secondary line when there is one,
 // otherwise straight from the title.
-#let body-gap(sub) = gap(if sub != none { t-sub-body } else { t-title-sub })
+#let body-gap(sub) = gap(if sub != none { "sub_body" } else { "title_body" })
 
 // Internships and placements: known start -> "Start – Present"; no dates at all -> "In progress".
 // Never counts elapsed time (no "six months completed").
@@ -220,14 +201,14 @@
   #text(size: name-size, weight: "bold", if is-ar { full-name } else { upper(full-name) })
 ]
 #if headline != "" [
-  #v(name-gap)
+  #v(space.at("name") * 1pt)
   #block(width: 100%)[
     #text(size: heading-size, weight: "semibold", fill: rgb("#222222"), headline)
   ]
 ]
 
 #if line1-items.len() > 0 [
-  #if headline != "" { gap-head(t-sub-body) } else { v(name-gap) }
+  #if headline != "" { gap("headline") } else { v(space.at("name") * 1pt) }
   #block(width: 100%)[
     #text(size: date-size, line1-items.join([ | ]))
   ]
@@ -247,7 +228,7 @@
 }
 
 #if line2-items.len() > 0 [
-  #gap-head(t-contact)
+  #gap("contact")
   #block(width: 100%)[
     #text(size: date-size, line2-items.join([ | ]))
   ]
@@ -268,7 +249,7 @@
   if items.len() > 0 {
     render-heading(section-title("experience"))
     for (idx, role) in items.enumerate() {
-      if idx > 0 { gap-entry(t-entry) }
+      if idx > 0 { gap("entry") }
       let comp = role.at("company", default: "")
       let loc = role.at("location", default: "")
       let sub-text = if loc != "" { comp + " – " + loc } else { comp }
@@ -294,7 +275,7 @@
   if items.len() > 0 {
     render-heading(section-title("internships"))
     for (idx, item) in items.enumerate() {
-      if idx > 0 { gap-entry(t-entry) }
+      if idx > 0 { gap("entry") }
       let org = item.at("organization", default: "")
       let dept = item.at("department", default: "")
       let loc = item.at("location", default: "")
@@ -325,7 +306,7 @@
   if items.len() > 0 {
     render-heading(section-title("projects"))
     for (idx, proj) in items.enumerate() {
-      if idx > 0 { gap-entry(t-entry) }
+      if idx > 0 { gap("entry") }
       let title-part = [
         #text(weight: "bold", proj.at("name", default: ""))
         #if proj.at("role", default: "") != "" [ – #text(style: if is-ar { "normal" } else { "italic" }, proj.at("role")) ]
@@ -343,7 +324,7 @@
       }
       let techs = proj.at("technologies", default: ())
       if techs.len() > 0 {
-        gap-small(0.3)
+        gap("tech")
         block(width: 100%)[
           #text(size: date-size)[#text(weight: "bold", tech-label)#techs.join(list-sep)]
         ]
@@ -361,7 +342,7 @@
       let cat = g.at("category", default: "")
       let items = g.at("items", default: ())
       if items.len() > 0 {
-        if shown > 0 { gap-small(0.45) }
+        if shown > 0 { gap("skill_group") }
         block(width: 100%)[
           #if cat != "" [#text(weight: "bold", cat + ": ") ]#items.join(list-sep)
         ]
@@ -376,7 +357,7 @@
   if items.len() > 0 {
     render-heading(section-title("education"))
     for (idx, edu) in items.enumerate() {
-      if idx > 0 { gap-entry(t-entry) }
+      if idx > 0 { gap("entry") }
       let inst = edu.at("institution", default: "")
       let loc = edu.at("location", default: "")
       let line2 = if loc != "" { inst + " – " + loc } else { inst }
@@ -395,7 +376,7 @@
       }
       let courses = edu.at("coursework", default: ())
       if courses.len() > 0 {
-        if extras.len() > 0 { gap(t-sub-body) } else { body-gap(sub) }
+        if extras.len() > 0 { gap("sub_body") } else { body-gap(sub) }
         block(width: 100%)[
           #text(size: date-size)[#text(weight: "bold", course-label)#courses.join(", ")]
         ]
@@ -406,8 +387,8 @@
 
 // Simple list sections (certifications, courses, awards, publications, memberships) render every
 // entry as a REGULAR-WEIGHT bulleted line: no bold item names, no date-aligned rows.
-// Rows are separated by a LEADING gap-small(t-list-item) before every row after the first and
-// before a row's detail line; a list never trails into the next heading.
+// Rows are separated by a LEADING gap("list_item") before every row after the first and
+// gap("detail") before a row's detail line; a list never trails into the next heading.
 #let list-item(left-content, right-content) = {
   if right-content != "" {
     block(width: 100%)[#h(0.35em)•#h(0.5em)#box[#left-content] #h(1fr) #box[#right-content]]
@@ -429,7 +410,7 @@
       if cert.at("expiry", default: "") != "" {
         right = if right != "" { right + " (Exp. " + cert.at("expiry") + ")" } else { "Exp. " + cert.at("expiry") }
       }
-      if idx > 0 { gap-small(t-list-item) }
+      if idx > 0 { gap("list_item") }
       list-item(left, text(size: date-size, right))
       let meta-parts = ()
       if cert.at("credential_id", default: "") != "" {
@@ -441,7 +422,7 @@
         meta-parts.push(if u != "" { [#link(u)[#text(dir: ltr, ulbl)]] } else { [#text(dir: ltr, ulbl)] })
       }
       if meta-parts.len() > 0 {
-        gap-small(t-list-item)
+        gap("detail")
         block(width: 100%)[#h(0.85em)#text(size: small-size, meta-parts.join([ | ]))]
       }
     }
@@ -460,10 +441,10 @@
       ]
       let u = c.at("url", default: "")
       let ulbl = c.at("url_label", default: u)
-      if idx > 0 { gap-small(t-list-item) }
+      if idx > 0 { gap("list_item") }
       list-item(left, text(size: date-size, c.at("date", default: "")))
       if ulbl != "" {
-        gap-small(t-list-item)
+        gap("detail")
         block(width: 100%)[
           #h(0.85em)#text(size: small-size, if u != "" { link(u)[#text(dir: ltr, ulbl)] } else { text(dir: ltr, ulbl) })
         ]
@@ -493,7 +474,7 @@
   if items.len() > 0 {
     render-heading(section-title("volunteer"))
     for (idx, v-item) in items.enumerate() {
-      if idx > 0 { gap-entry(t-entry) }
+      if idx > 0 { gap("entry") }
       let d = date-range(v-item.at("start_date", default: ""), v-item.at("end_date", default: ""))
       entry-head(
         [#text(weight: "bold", v-item.at("role", default: "")) – #v-item.at("organization", default: "")],
@@ -520,10 +501,10 @@
         #a.at("title", default: "")
         #if a.at("issuer", default: "") != "" [ – #a.at("issuer") ]
       ]
-      if idx > 0 { gap-small(t-list-item) }
+      if idx > 0 { gap("list_item") }
       list-item(left, text(size: date-size, a.at("date", default: "")))
       if a.at("description", default: "") != "" {
-        gap-small(t-list-item)
+        gap("detail")
         block(width: 100%)[#h(0.85em)#text(size: small-size, a.at("description"))]
       }
     }
@@ -535,7 +516,7 @@
   if items.len() > 0 {
     render-heading(section-title("publications"))
     for (idx, p) in items.enumerate() {
-      if idx > 0 { gap-small(t-list-item) }
+      if idx > 0 { gap("list_item") }
       list-item(p.at("title", default: ""), text(size: date-size, p.at("date", default: "")))
       let details = ()
       if p.at("authors", default: "") != "" { details.push([#p.at("authors")]) }
@@ -546,7 +527,7 @@
         details.push(if u != "" { [#link(u)[#text(dir: ltr, ulbl)]] } else { [#text(dir: ltr, ulbl)] })
       }
       if details.len() > 0 {
-        gap-small(t-list-item)
+        gap("detail")
         block(width: 100%)[#h(0.85em)#text(size: small-size, details.join([ | ]))]
       }
     }
@@ -563,7 +544,7 @@
         #m.at("organization", default: "")
         #if m.at("role", default: "") != "" [ – #m.at("role") ]
       ]
-      if idx > 0 { gap-small(t-list-item) }
+      if idx > 0 { gap("list_item") }
       list-item(left, text(size: date-size, d))
     }
   }

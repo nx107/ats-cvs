@@ -10,10 +10,11 @@ Design guarantees:
 
 The DOCX mirrors resources/ats-cv.typ so PDF and DOCX stay synchronized: the same section order,
 the same wording for ongoing entries ("Start – Present", "In progress") and the same spacing
-tokens. Simple lists (certifications, courses, awards, publications, memberships) are
-regular-weight bulleted lines. Spacing follows one rule in both builders: a gap introduces the
-element AFTER it, and no section leaves a trailing gap, so every heading sits the same distance
-below whatever precedes it (only a heading's own bottom border room stays on the heading).
+plan from scripts/cv_spacing.py. Simple lists (certifications, courses, awards, publications,
+memberships) are regular-weight bulleted lines. Spacing follows one rule in both builders: every
+pair of consecutive lines keeps at least the wrapped-paragraph leading apart (separate items get
+that plus a small gap), a gap introduces the element AFTER it, and no section leaves a trailing
+gap, so every heading sits the same distance below whatever precedes it.
 
 A user who answered "skip" gets a document built from the available information: missing dates,
 providers or other optional facts produce WARNING lines on stderr, never an error exit.
@@ -34,8 +35,15 @@ from docx.shared import Inches, Mm, Pt, RGBColor
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from audit_ats import GLYPH_BOX_FACTOR, MIN_TITLE_SUB_GAP, WORD_LINE_FACTOR  # noqa: E402
+from audit_ats import MIN_TITLE_SUB_GAP  # noqa: E402
 from cv_checks import collect_content_warnings, structural_errors  # noqa: E402
+from cv_spacing import (  # noqa: E402
+    GLYPH_BOX_FACTOR,
+    TYPE_OVERLAP,
+    WORD_LINE_FACTOR,
+    build_plan,
+    docx_min_space_pt,
+)
 
 DEFAULT_TITLES_EN = {
     "summary": "PROFESSIONAL SUMMARY",
@@ -85,20 +93,8 @@ DEFAULT_ORDER = [
     "memberships",
 ]
 
-# Vertical rhythm in em of the body font, scaled by meta.spacing_scale. These MUST match the
-# `#let t-*` tokens in resources/ats-cv.typ (tests/test_cv_builder.py checks that they do).
-SPACING_TOKENS = {
-    "title_sub": 0.7,     # entry title -> employer / institution line
-    "sub_body": 0.85,     # sub-line -> bullets
-    "entry": 1.0,         # between entries
-    "list_item": 0.55,    # between rows of a simple list, and around a row's detail line
-    "list_bullet": 0.42,  # between bullets (0.5 in Arabic, see build_docx)
-    "contact": 0.6,       # between contact lines
-    "heading_above": 1.35,
-    "heading_below": 0.75,
-}
-NAME_GAP_EM = 0.5        # under the 20pt name, in em of the name (never below 10.5pt raw)
-NAME_MIN_GAP_PT = 10.5
+# Vertical rhythm comes from the shared helper scripts/cv_spacing.py: the same plan the Typst
+# template consumes (via build_pdf.py) resolves every gap and the wrapped-leading rule floor.
 NAME_OVERLAP_PT = 5.1    # descender of the 20pt name + ascender of the line under it, as measured
 
 # Line sizes, identical to resources/ats-cv.typ. The name is fixed; the headline and headings are
@@ -110,28 +106,13 @@ HEADING_SIZE_PT = 11.0
 SUB_SIZE_PT = 10.0   # employer / institution line
 DATE_SIZE_PT = 9.5   # dates, contact lines, technologies, coursework
 SMALL_SIZE_PT = 9.5  # project URL and the detail line under a list row
-# Floors for raw em gaps, whatever meta.spacing_scale is (the template's calc.max(...)): bullets are
-# never tighter than MIN_BULLET_GAP_EM; list rows, skill groups and contact lines never tighter than
-# nominal bullets.
-MIN_BULLET_GAP_EM = 0.34
-MIN_ROW_GAP_EM = 0.42
-# A structural gap (title to sub-line, sub-line to bullets, entry to entry, heading) never drops
-# below 3pt of clear space plus this much em for the overlap of the two lines (the template's
-# `overlap-em` and `min-raw`): 0.40em in Latin text, 0.50em in Arabic.
-STRUCTURAL_OVERLAP_EM = 0.40
-STRUCTURAL_OVERLAP_EM_AR = 0.50
-# Entries sit clearly apart from the previous entry (the template's gap-entry floor: +0.40em
-# above the structural floor), and header lines stay slightly more open (+0.15em: gap-head).
-ENTRY_EXTRA_EM = 0.40
-HEAD_EXTRA_EM = 0.15
 TWIP_PT = 0.05  # Word stores paragraph spacing in twentieths of a point
 
 # Word's line box is taller than the glyphs (WORD_LINE_FACTOR) and the extra leading of multiple
 # line spacing sits ABOVE the line. The paragraph spacing that *looks* like the template's gap()
 # is therefore smaller than Typst's raw value. MIN_CLEAR_GAP_PT is the same clear gap audit_ats.py
-# requires between a title and its sub-line (both constants are shared with audit_ats.py).
+# requires between a title and its sub-line.
 MIN_CLEAR_GAP_PT = MIN_TITLE_SUB_GAP
-TYPE_OVERLAP = 0.25  # descender + ascender overlap of adjacent text lines, in em
 BORDER_ROOM_PT = 3.75  # space a heading's bottom border takes below its text
 
 TEXT_DARK = RGBColor(0x11, 0x11, 0x11)
@@ -251,7 +232,7 @@ def build_docx(data: dict, output_path: Path) -> None:
     base_pt = float(meta.get("font_size_pt", 10.2))
     margin_mm = float(meta.get("margin_mm", 15.0))
     line_spacing = float(meta.get("line_spacing", 1.14))
-    spacing_scale = float(meta.get("spacing_scale", 1.0))
+    plan = build_plan(meta)
     present_word = "حتى الآن" if is_ar else "Present"
     # The template's heading-size / sub-size / date-size / small-size: capped or raised to the body.
     heading_pt = max(HEADING_SIZE_PT, base_pt)
@@ -259,8 +240,6 @@ def build_docx(data: dict, output_path: Path) -> None:
     sub_pt = min(SUB_SIZE_PT, base_pt)
     date_pt = min(DATE_SIZE_PT, base_pt)
     small_pt = min(SMALL_SIZE_PT, base_pt)
-    list_bullet = 0.5 if is_ar else 0.42  # the template's `#set list(spacing: ...)` per language
-    structural_overlap_em = STRUCTURAL_OVERLAP_EM_AR if is_ar else STRUCTURAL_OVERLAP_EM
     progress_word = "قيد التنفيذ" if is_ar else "In progress"
 
     default_titles = DEFAULT_TITLES_AR if is_ar else DEFAULT_TITLES_EN
@@ -323,20 +302,16 @@ def build_docx(data: dict, output_path: Path) -> None:
         plus a hair for Word's twip rounding."""
         return max(1.5, MIN_CLEAR_GAP_PT + TWIP_PT - audit_top_leading(size))
 
-    def gap_pt(token: float, below: float | None = None, floor: float | None = None, min_em: float | None = None, extra_em: float = 0.0) -> float:
-        """Paragraph spacing (pt) that looks like the template's `gap(token)` in the rendered PDF.
+    def space_before(key: str, below_pt: float, above_pt: float | None = None) -> float:
+        """Paragraph spacing (pt) for the shared plan gap `key` (a raw gap in pt, as Typst's v()).
 
-        `below` is the font size of the line that follows the gap. `min_em` is a floor for the raw
-        em gap, the template's `calc.max(...)` for bullet spacing. Without it the gap is a structural
-        one and gets the template's floor: 3pt of clear space plus the overlap of the two lines;
-        `extra_em` raises that floor the same way the template's gap-entry / gap-head do.
+        The same plan value drives the PDF; the rule floor (wrapped leading + item gap between
+        separate items) is applied again for Word's line model so Word can never squeeze lines
+        below it either.
         """
-        size = base_pt if below is None else below
-        raw = token * spacing_scale if min_em is None else max(token * spacing_scale, min_em)
-        if floor is None:
-            raw = max(raw, structural_overlap_em + MIN_CLEAR_GAP_PT / base_pt + extra_em)
-        minimum = clear_floor(size) if floor is None else floor
-        value = (raw - TYPE_OVERLAP) * base_pt - top_leading(size)
+        above = base_pt if above_pt is None else above_pt
+        value = plan[key] - TYPE_OVERLAP * base_pt - top_leading(below_pt)
+        minimum = max(clear_floor(below_pt), docx_min_space_pt(meta, above, below_pt))
         return round(max(minimum, value), 2)
 
     def para(before: float = 0.0, after: float = 0.0, keep_with_next: bool = False):
@@ -351,8 +326,8 @@ def build_docx(data: dict, output_path: Path) -> None:
 
     def add_heading(title: str) -> None:
         p = para(
-            before=gap_pt(SPACING_TOKENS["heading_above"], heading_pt),
-            after=max(0.5, gap_pt(SPACING_TOKENS["heading_below"]) - BORDER_ROOM_PT),
+            before=space_before("heading_above", heading_pt, above_pt=base_pt),
+            after=max(0.5, space_before("heading_below", base_pt, above_pt=heading_pt) - BORDER_ROOM_PT),
             keep_with_next=True,
         )
         run = p.add_run(title)
@@ -406,7 +381,7 @@ def build_docx(data: dict, output_path: Path) -> None:
         first = True
         for b in items:
             if _s(b):
-                gap_before = first_before if first else gap_pt(list_bullet, base_pt, floor=0.5, min_em=MIN_BULLET_GAP_EM)
+                gap_before = first_before if first else space_before("bullet", base_pt, above_pt=base_pt)
                 add_bullet(_s(b), gap_before)
                 first = False
 
@@ -441,29 +416,34 @@ def build_docx(data: dict, output_path: Path) -> None:
             shown += 1
 
     def entry_gap(idx: int) -> float:
-        return gap_pt(SPACING_TOKENS["entry"], base_pt, extra_em=ENTRY_EXTRA_EM) if idx > 0 else 0.0
+        return space_before("entry", base_pt, above_pt=base_pt) if idx > 0 else 0.0
 
     def body_gap(has_sub: bool, below: float) -> float:
         """Gap from an entry header to the lines under it: from the secondary line when there is
         one, otherwise straight from the title (the template's `body-gap`)."""
-        token = SPACING_TOKENS["sub_body"] if has_sub else SPACING_TOKENS["title_sub"]
-        return gap_pt(token, below)
+        key = "sub_body" if has_sub else "title_body"
+        return space_before(key, below, above_pt=sub_pt if has_sub else base_pt)
 
     def item_gap(idx: int, below: float) -> float:
         """Leading gap before a simple-list row after the first; the first row has none."""
-        return gap_pt(SPACING_TOKENS["list_item"], below, floor=0.5, min_em=MIN_ROW_GAP_EM) if idx > 0 else 0.0
+        return space_before("list_item", below, above_pt=base_pt) if idx > 0 else 0.0
 
     def detail_before() -> float:
         """Leading gap before a row's detail line."""
-        return gap_pt(SPACING_TOKENS["list_item"], small_pt, floor=0.5, min_em=MIN_ROW_GAP_EM)
+        return space_before("detail", small_pt, above_pt=base_pt)
 
     # ================= CONTACT BLOCK (BODY TOP) =================
     # The name is 20pt: its descender eats into the gap, so the gap is sized from the name itself.
-    name_gap = max(NAME_MIN_GAP_PT, NAME_GAP_EM * NAME_SIZE_PT * spacing_scale)
-
     def name_before(next_pt: float) -> float:
-        """Gap under the 20pt name: its descender eats into the gap, so it is sized from the name."""
-        return round(max(clear_floor(next_pt), name_gap - NAME_OVERLAP_PT - top_leading(next_pt)), 2)
+        """Gap under the 20pt name (shared plan value): its descender eats into the gap."""
+        return round(
+            max(
+                clear_floor(next_pt),
+                plan["name"] - NAME_OVERLAP_PT - top_leading(next_pt),
+                docx_min_space_pt(meta, NAME_SIZE_PT, next_pt),
+            ),
+            2,
+        )
 
     p_name = para(keep_with_next=True)
     r_name = p_name.add_run(full_name if is_ar else full_name.upper())
@@ -486,7 +466,7 @@ def build_docx(data: dict, output_path: Path) -> None:
         c1_parts.append((_s(contact.get("email")), f"mailto:{_s(contact.get('email'))}"))
 
     if c1_parts:
-        c1_before = gap_pt(SPACING_TOKENS["sub_body"], date_pt, extra_em=HEAD_EXTRA_EM) if headline else name_before(date_pt)
+        c1_before = space_before("headline", date_pt, above_pt=headline_pt) if headline else name_before(date_pt)
         p_c1 = para(before=c1_before)
         for idx, (lbl, href) in enumerate(c1_parts):
             if idx > 0:
@@ -505,7 +485,7 @@ def build_docx(data: dict, output_path: Path) -> None:
             if lbl:
                 link_parts.append((lbl, _s(item.get("url"))))
     if link_parts:
-        p_c2 = para(before=gap_pt(SPACING_TOKENS["contact"], date_pt, extra_em=HEAD_EXTRA_EM))
+        p_c2 = para(before=space_before("contact", date_pt, above_pt=date_pt))
         for idx, (lbl, href) in enumerate(link_parts):
             if idx > 0:
                 sep = p_c2.add_run(" | ")
@@ -541,7 +521,7 @@ def build_docx(data: dict, output_path: Path) -> None:
             rloc = _s(role.get("location"))
             sub = f"{comp} – {rloc}" if (comp and rloc) else (comp or rloc)
             if sub:
-                add_sub_line(sub, before=gap_pt(SPACING_TOKENS["title_sub"], sub_pt), italic=True)
+                add_sub_line(sub, before=space_before("title_sub", sub_pt, above_pt=base_pt), italic=True)
             add_bullets(role.get("bullets", []) or [], first_before=body_gap(bool(sub), base_pt))
 
     def render_internships() -> None:
@@ -564,7 +544,7 @@ def build_docx(data: dict, output_path: Path) -> None:
                 parts.append(_s(item.get("hours")))
             sub = " – ".join(parts)
             if sub:
-                add_sub_line(sub, before=gap_pt(SPACING_TOKENS["title_sub"], sub_pt), italic=True)
+                add_sub_line(sub, before=space_before("title_sub", sub_pt, above_pt=base_pt), italic=True)
             add_bullets(item.get("bullets", []) or [], first_before=body_gap(bool(sub), base_pt))
 
     def render_projects() -> None:
@@ -585,11 +565,11 @@ def build_docx(data: dict, output_path: Path) -> None:
             url = _s(proj.get("url"))
             ulbl = _s(proj.get("url_label") or url)
             if ulbl:
-                add_sub_line(ulbl, before=gap_pt(SPACING_TOKENS["title_sub"], small_pt), size=small_pt, url=url)
+                add_sub_line(ulbl, before=space_before("title_sub", small_pt, above_pt=base_pt), size=small_pt, url=url)
             add_bullets(proj.get("bullets", []) or [], first_before=body_gap(bool(ulbl), base_pt))
             techs = [_s(t) for t in (proj.get("technologies", []) or []) if _s(t)]
             if techs:
-                p_t = para(before=gap_pt(0.3, date_pt, floor=0.5, min_em=MIN_ROW_GAP_EM))
+                p_t = para(before=space_before("tech", date_pt, above_pt=base_pt))
                 r_tl = p_t.add_run(tech_label)
                 set_run_font(r_tl, font_name, date_pt, bold=True, is_rtl=is_rtl)
                 r_tv = p_t.add_run(list_sep.join(techs))
@@ -606,7 +586,7 @@ def build_docx(data: dict, output_path: Path) -> None:
             items = [_s(x) for x in (g.get("items", []) or []) if _s(x)]
             if not items:
                 continue
-            before = gap_pt(0.45, base_pt, floor=0.5, min_em=MIN_ROW_GAP_EM) if shown > 0 else 0.0
+            before = space_before("skill_group", base_pt, above_pt=base_pt) if shown > 0 else 0.0
             p = para(before=before)
             if cat:
                 r_c = p.add_run(f"{cat}: ")
@@ -627,7 +607,7 @@ def build_docx(data: dict, output_path: Path) -> None:
             line2 = f"{inst} – {eloc}" if (inst and eloc) else (inst or eloc)
             has_sub = bool(line2)
             if line2:
-                add_sub_line(line2, before=gap_pt(SPACING_TOKENS["title_sub"], sub_pt))
+                add_sub_line(line2, before=space_before("title_sub", sub_pt, above_pt=base_pt))
             extras = []
             if _s(edu.get("gpa")):
                 extras.append(f"GPA: {_s(edu.get('gpa'))}")
@@ -637,7 +617,7 @@ def build_docx(data: dict, output_path: Path) -> None:
                 add_sub_line(" | ".join(extras), before=body_gap(has_sub, date_pt), size=date_pt)
             courses = [_s(c) for c in (edu.get("coursework", []) or []) if _s(c)]
             if courses:
-                courses_before = gap_pt(SPACING_TOKENS["sub_body"], date_pt) if extras else body_gap(has_sub, date_pt)
+                courses_before = space_before("sub_body", date_pt, above_pt=sub_pt) if extras else body_gap(has_sub, date_pt)
                 p_c = para(before=courses_before)
                 r_cl = p_c.add_run(course_label)
                 set_run_font(r_cl, font_name, date_pt, bold=True, is_rtl=is_rtl)

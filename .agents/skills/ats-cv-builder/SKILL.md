@@ -168,7 +168,7 @@ Apply the complete writing playbook in [Content Writing & Action Verbs](./refere
 | **Type Scale** | Name: `20–24 pt` · Headings: `11–13 pt` · Body: `10–11 pt` | Never drop body text below `9.5–10 pt`. |
 | **Line Spacing** | `1.08–1.15` | Clean readability with subtle paragraph spacing between entries. |
 | **List Style** | Regular-weight bulleted lines | Certifications, courses, awards, publications and memberships use `•` bullets, never bold rows or tables. |
-| **Vertical Rhythm** | One rule, both formats | A gap introduces the element after it; no section leaves a trailing gap, so every heading sits the same distance below whatever precedes it. Structural gaps (title→employer, employer→first bullet, entry→entry, heading) never drop below 3 pt clear space; list rows/bullets keep their floors; sizes use whole half-points (name 20, headings ≥11, sub-line ≤10, dates/small ≤9.5). |
+| **Vertical Rhythm** | One shared rule, both formats | Every pair of consecutive lines (header, bullets, detail lines, skills, lists) keeps a baseline-to-baseline distance of at least the wrapped-paragraph leading at its font size; separate items add a small gap. `scripts/cv_spacing.py` is the only place the rule lives: `build_pdf.py` passes its plan to the Typst template and `build_docx.py` imports it; `auto_balance` never goes below it. `audit_ats.py` measures every line pair in the rendered PDF and FAILs on any violation. A gap introduces the element after it; no section leaves a trailing gap. Sizes use whole half-points (name 20, headings ≥11, sub-line ≤10, dates/small ≤9.5). |
 | **File Size** | `< 1 MB` (target `< 250 KB`) | Pure text PDFs/DOCX are typically 20–120 KB. |
 | **File Naming** | `FirstName_LastName_TargetRole.pdf` / `.docx` | ASCII letters, underscores/hyphens only. Never `CV.pdf` or `CV_Final_v3.pdf`. |
 | **Submission Format** | Follow portal instructions; else **PDF** (modern ATS) or **DOCX** (legacy Taleo/iCIMS/SuccessFactors or Arabic portals) | Always keep BOTH `.pdf` and `.docx` synchronized. **NEVER use "Print to PDF".** |
@@ -236,6 +236,7 @@ No CV is complete until all four gates pass:
   - [build_docx.py](./scripts/build_docx.py) — Generates table-free, tab-stop-aligned ATS-pure DOCX via `python-docx`.
   - [audit_ats.py](./scripts/audit_ats.py) — 15-check automated ATS verifier + JD keyword gap analyzer + visual page renderer.
   - [cv_checks.py](./scripts/cv_checks.py) — Non-blocking content checks (missing facts, filler, stale wording, repeated labels, restated summary); shared by both builders and the audit.
+  - [cv_spacing.py](./scripts/cv_spacing.py) — Shared vertical-spacing helper (wrapped-leading rule, item gap, plan values) used by the Typst template, the DOCX builder and the audit.
 - **Tests**:
   - [test_cv_builder.py](./tests/test_cv_builder.py) — Fictional-fixture regression tests (`python3 -m unittest discover -s tests -v` from the skill directory); includes the nursing-intern skipped-facts and bad-wording fixtures in `tests/fixtures/`.
 - **Examples**:

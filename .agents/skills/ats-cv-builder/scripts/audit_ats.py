@@ -21,8 +21,9 @@ Checks:
  15. Optional Job Description (--jd) keyword coverage & stuffing density analysis
 
 Also measures what Gate 3 (visual inspection) checks by eye, so a failure can be caught before delivery:
-page-fill balance (empty band above the bottom margin), tight title/sub-line/bullet spacing,
-regular-weight bulleted course lists, and a summary that restates those lists.
+page-fill balance (empty band above the bottom margin), the line-spacing rule (every consecutive line
+pair keeps at least the wrapped-paragraph leading, plus a small gap between separate items — FAIL on
+any violation), regular-weight bulleted course lists, and a summary that restates those lists.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import cv_spacing  # noqa: E402
 from cv_checks import (  # noqa: E402
     FILLER_PATTERNS,
     STALE_PATTERNS,
@@ -64,10 +66,12 @@ LIST_HEADINGS = {
     "الدورات التدريبية", "الدورات وورش العمل", "الشهادات", "الشهادات المهنية",
 }
 # Word's line box is ~1.15em tall for Arial-like fonts and the extra leading of multiple line
-# spacing sits above the line. Shared with build_docx.py so a DOCX gap is measured the same way
-# it is built.
-WORD_LINE_FACTOR = 1.15
-GLYPH_BOX_FACTOR = 1.117
+# spacing sits above the line. Shared with build_docx.py (through cv_spacing) so a DOCX gap is
+# measured the same way it is built.
+WORD_LINE_FACTOR = cv_spacing.WORD_LINE_FACTOR
+GLYPH_BOX_FACTOR = cv_spacing.GLYPH_BOX_FACTOR
+# A wrapped source line fills at least this share of the text width.
+WRAP_FILL_MIN = 0.75
 
 
 @dataclass
@@ -288,7 +292,12 @@ def text_area_fill(page) -> tuple[float, float]:
 
 
 def page_rows(page) -> list[dict]:
-    """Text lines merged into visual rows (a title and its right-aligned date become one row)."""
+    """Text lines merged into visual rows (a title and its right-aligned date become one row).
+
+    Each row also carries what the line-spacing check needs: the baseline y (origin of the main
+    span), the right edge and the largest horizontal gap inside the row (a right-aligned date
+    leaves a wide gap).
+    """
     lines: list[dict] = []
     for blk in page.get_text("dict")["blocks"]:
         if blk.get("type") != 0:
@@ -299,12 +308,17 @@ def page_rows(page) -> list[dict]:
                 continue
             span_bold = [("bold" in s["font"].lower()) or bool(s["flags"] & 16) for s in spans]
             bold = all(span_bold)
+            by_x = sorted(spans, key=lambda s: s["bbox"][0])
+            gaps = [by_x[i + 1]["bbox"][0] - by_x[i]["bbox"][2] for i in range(len(by_x) - 1)]
+            main = max(spans, key=lambda s: len(s["text"].strip()))
             lines.append({
                 "text": "".join(s["text"] for s in ln["spans"]).strip(),
-                "top": ln["bbox"][1], "bottom": ln["bbox"][3], "left": ln["bbox"][0],
+                "top": ln["bbox"][1], "bottom": ln["bbox"][3], "left": ln["bbox"][0], "right": ln["bbox"][2],
+                "baseline": float(main["origin"][1]),
                 "size": max(s["size"] for s in spans),
                 "bold": bold,
                 "has_bold": any(span_bold),
+                "max_gap": max(gaps + [0.0]),
             })
     lines.sort(key=lambda ln: (ln["top"], ln["left"]))
     rows: list[dict] = []
@@ -313,8 +327,17 @@ def page_rows(page) -> list[dict]:
             prev = rows[-1]
             overlap = min(prev["bottom"], ln["bottom"]) - max(prev["top"], ln["top"])
             if overlap > 0.5 * min(prev["bottom"] - prev["top"], ln["bottom"] - ln["top"]):
+                gap = ln["left"] - prev["right"] if ln["left"] >= prev["left"] else prev["left"] - ln["right"]
+                prev["max_gap"] = max(prev["max_gap"], ln["max_gap"], gap)
                 prev["top"], prev["bottom"] = min(prev["top"], ln["top"]), max(prev["bottom"], ln["bottom"])
-                prev["text"] = f"{prev['text']}   {ln['text']}" if ln["left"] >= prev["left"] else f"{ln['text']}   {prev['text']}"
+                if ln["left"] >= prev["left"]:
+                    prev["text"] = f"{prev['text']}   {ln['text']}"
+                    prev["right"] = max(prev["right"], ln["right"])
+                else:
+                    prev["text"] = f"{ln['text']}   {prev['text']}"
+                    prev["left"] = ln["left"]
+                if ln["size"] > prev["size"]:
+                    prev["baseline"] = ln["baseline"]
                 prev["bold"] = prev["bold"] and ln["bold"]
                 prev["has_bold"] = prev["has_bold"] or ln["has_bold"]
                 prev["size"] = max(prev["size"], ln["size"])
@@ -402,6 +425,67 @@ def pdf_spacing_rhythm_issues(doc) -> list[str]:
         if len(rows) > 1 and rows[0]["size"] >= rows[1]["size"] + 4 and rows[0]["gap"] < MIN_TITLE_SUB_GAP:
             issues.append(f"p{pno}: the headline sits only {rows[0]['gap']:.1f}pt under the name")
         issues.extend(rhythm_issues(rows, where=f"p{pno}: "))
+    return issues
+
+
+def _row_is_wrapped_pair(cur: dict, nxt: dict, content_width: float) -> bool:
+    """True when `nxt` is the continuation of a wrapped paragraph/bullet that `cur` started.
+
+    A wrapped source line is regular text that fills the line (no wide column gap, wide enough to
+    have wrapped); the next line is the same size, regular, not a bullet, and starts at or right
+    of the source line's left edge (bullet continuations are indented).
+    """
+    if abs(cur["size"] - nxt["size"]) > 0.3:
+        return False
+    if cur["bold"] and is_heading(cur["text"]):
+        return False
+    if nxt["bold"] or nxt["has_bold"] or is_bullet_row(nxt["text"]) or is_heading(nxt["text"]):
+        return False
+    if cur["max_gap"] > 4.0 * cur["size"] or nxt["max_gap"] > 4.0 * nxt["size"]:
+        return False
+    if (cur["right"] - cur["left"]) < WRAP_FILL_MIN * content_width:
+        return False
+    return nxt["left"] >= cur["left"] - 0.03 * content_width
+
+
+def pdf_line_spacing_violations(doc) -> list[str]:
+    """Crowded line pairs on every page: baseline-to-baseline pitch below the wrapped leading.
+
+    Rule: every pair of consecutive lines (header, bullets, detail lines, skills, lists, ...) must
+    keep at least the wrapped-paragraph leading at the following line's font size; separate items
+    must add cv_spacing.ITEM_GAP_EM. The wrapped leading ratio is measured from the document's
+    own wrapped lines (fallback: cv_spacing.FALLBACK_LEADING_RATIO).
+    """
+    pages = []
+    ratios: list[float] = []
+    for pno, page in enumerate(doc, start=1):
+        rows = page_rows(page)
+        if not rows:
+            continue
+        content_width = max(1.0, max(r["right"] for r in rows) - min(r["left"] for r in rows))
+        pages.append((pno, rows, content_width))
+        for cur, nxt in zip(rows, rows[1:]):
+            if nxt["size"] > 0 and _row_is_wrapped_pair(cur, nxt, content_width):
+                pitch = nxt["baseline"] - cur["baseline"]
+                if pitch > 0:
+                    ratios.append(pitch / nxt["size"])
+    ratios.sort()
+    ratio = ratios[len(ratios) // 2] if ratios else cv_spacing.FALLBACK_LEADING_RATIO
+    issues: list[str] = []
+    for pno, rows, content_width in pages:
+        for cur, nxt in zip(rows, rows[1:]):
+            size = nxt["size"]
+            if size <= 0:
+                continue
+            pitch = nxt["baseline"] - cur["baseline"]
+            wrapped = _row_is_wrapped_pair(cur, nxt, content_width)
+            required = ratio * size + (0.0 if wrapped else cv_spacing.ITEM_GAP_EM * size)
+            if pitch < required - cv_spacing.PITCH_EPS:
+                what = "wrapped leading" if wrapped else f"wrapped leading + {cv_spacing.ITEM_GAP_EM:g}em item gap"
+                issues.append(
+                    f"p{pno}: '{nxt['text'][:32]}…' sits {pitch:.1f}pt below '{cur['text'][:28]}…' "
+                    f"(needs ≥{required:.1f}pt = {what} at {size:.1f}pt)"
+                )
     return issues
 
 
@@ -627,6 +711,13 @@ def inspect_pdf(path: Path, target_pages: int | None, render_dir: Path | None) -
         results.append(CheckResult("WARN", "Spacing Rhythm", f"{len(rhythm)} cramped gap(s): " + "; ".join(rhythm[:4]) + ". Open up the gap under titles and headings, or loosen meta.spacing_scale."))
     else:
         results.append(CheckResult("PASS", "Spacing Rhythm", "Clear gaps under the name, headings, titles and sub-lines, and between entries."))
+
+    # Line spacing rule: EVERY consecutive line pair on the page, whatever the section
+    line_spacing = pdf_line_spacing_violations(doc)
+    if line_spacing:
+        results.append(CheckResult("FAIL", "Line Spacing", f"{len(line_spacing)} crowded line pair(s): " + "; ".join(line_spacing[:4]) + (f"; and {len(line_spacing) - 4} more" if len(line_spacing) > 4 else "") + ". Every consecutive pair must keep the wrapped-paragraph leading, plus a small gap between separate items. Fix the shared spacing helper; never squeeze lines below it."))
+    else:
+        results.append(CheckResult("PASS", "Line Spacing", "Every consecutive line pair keeps at least the wrapped-paragraph leading, plus a small gap between separate items."))
 
     # Course / training lists must be regular-weight bulleted lines, not restated in the summary
     all_rows = [row for page in doc for row in page_rows(page)]
