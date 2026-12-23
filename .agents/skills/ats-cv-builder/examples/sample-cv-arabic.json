@@ -6,10 +6,10 @@
     "target_pages": 1,
     "region": "ksa_gcc",
     "font_family": "Arial",
-    "font_size_pt": 11.25,
-    "margin_mm": 18.75,
+    "font_size_pt": 11.5,
+    "margin_mm": 19.0,
     "line_spacing": 1.15,
-    "spacing_scale": 1.7,
+    "spacing_scale": 1.85,
     "target_role": "أخصائي مبيعات تقنية",
     "section_order": [
       "summary",

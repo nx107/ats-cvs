@@ -6,7 +6,7 @@ One JSON file to ATS-readable PDF and DOCX resumes, in English and Arabic.
 
 ## Output Previews
 
-Both samples below were compiled directly from the repository's example JSON files and passed every automated check (`0 FAIL | 0 WARN`).
+Both previews were compiled from the repository's example JSON files (fictional sample data) with the current templates and pass every automated check (`0 FAIL | 0 WARN`).
 
 <table>
   <tr>
@@ -27,44 +27,70 @@ Both samples below were compiled directly from the repository's example JSON fil
 
 ### 1. Install Dependencies
 
-Requires Python 3.10+ and [Typst](https://typst.app/) (for PDF compilation; DOCX builds require Python only).
+Requires Python 3.10+ and [Typst](https://typst.app/) (for PDF compilation; DOCX builds need Python only).
 
 ```bash
 git clone https://github.com/nx107/ats-cvs.git
 cd ats-cvs
 
-# Install Python libraries (python-docx, pypdf, PyMuPDF)
+# Python libraries (python-docx, pypdf, PyMuPDF)
 pip install -r requirements.txt
 
-# Install Typst (macOS / Linux)
+# Typst (macOS / Linux)
 brew install typst
 # or: curl -fsSL https://typst.app/install.sh | sh
 ```
 
-### 2. Build Synchronized PDF and DOCX
+> **Do not commit personal CVs.** Keep your real CV JSON, PDF and DOCX in `output/` (already ignored by `.gitignore`, along with `*.pdf` and `*.docx`) or outside the repository. Anything committed to a public repository stays in the git history even if you delete it later. The example JSONs and test fixtures use fictional names, `example.com` addresses and placeholder phone numbers. Check `git status` before every commit and never commit your own CV data.
+
+### 2. Create Your CV Data
+
+Copy the example JSON into `output/` and replace it with your verified details (or ask an AI agent to interview you using the [intake questionnaire](./.agents/skills/ats-cv-builder/references/intake-questionnaire.md)):
 
 ```bash
-# Compile ATS-pure PDF via Typst
+mkdir -p output
+cp .agents/skills/ats-cv-builder/examples/sample-cv-ai-track.json output/my-cv.json
+# edit output/my-cv.json — schema: .agents/skills/ats-cv-builder/resources/cv-data.schema.json
+```
+
+### 3. Build the PDF and DOCX
+
+```bash
+# PDF via Typst; --update-json writes the balanced layout values back into the JSON
 python3 .agents/skills/ats-cv-builder/scripts/build_pdf.py \
-  .agents/skills/ats-cv-builder/examples/sample-cv-ai-track.json \
-  output/Tariq_Almansour_AI_Evaluator.pdf
+  output/my-cv.json output/My_Name_Target_Role.pdf --update-json
 
-# Generate table-free DOCX via python-docx
+# Synchronized, table-free DOCX via python-docx
 python3 .agents/skills/ats-cv-builder/scripts/build_docx.py \
-  .agents/skills/ats-cv-builder/examples/sample-cv-ai-track.json \
-  output/Tariq_Almansour_AI_Evaluator.docx
+  output/my-cv.json output/My_Name_Target_Role.docx
 ```
 
-### 3. Run the 15-Check ATS Verifier and JD Matcher
+If `typst` is unavailable, deliver the `.docx` and export PDF from Word/Google Docs ("Save As / Export PDF", never "Print to PDF").
+
+### 4. Audit Before You Send It
 
 ```bash
+# Add --jd <file.txt> to check keyword coverage against a job description
 python3 .agents/skills/ats-cv-builder/scripts/audit_ats.py \
-  output/Tariq_Almansour_AI_Evaluator.pdf \
-  --jd .agents/skills/ats-cv-builder/examples/sample-jd-ai-evaluator.txt \
-  --target-pages 1 \
-  --dump-text \
-  --render-dir output/previews
+  output/My_Name_Target_Role.pdf --target-pages 1 --render-dir output/previews
+
+python3 .agents/skills/ats-cv-builder/scripts/audit_ats.py \
+  output/My_Name_Target_Role.docx
 ```
+
+Fix every `FAIL` and review every `WARN`. Open the rendered PNGs in `output/previews/` and check spacing, heading clearance, bullet style and page balance before sending.
+
+### 5. Run the Tests (Optional)
+
+```bash
+cd .agents/skills/ats-cv-builder
+python3 -m unittest discover -s tests -v
+cd -
+```
+
+### Example Audit Output
+
+Compiling [sample-cv-ai-track.json](./.agents/skills/ats-cv-builder/examples/sample-cv-ai-track.json) and running the audit with the sample job description produces:
 
 <details>
 <summary>View sample audit output</summary>
@@ -83,14 +109,23 @@ python3 .agents/skills/ats-cv-builder/scripts/audit_ats.py \
 [PASS] Self-Rated Skill Percentages: No self-rated skill percentages detected.
 [PASS] Weak Bullet Openers: Zero passive duty openers ('Responsible for', 'Helped with', etc.) detected.
 [PASS] Anti-AI-Slop Check: Zero banned AI-slop clichés detected.
-[PASS] Text Extractability: Clean text stream verified (PyMuPDF=3382 chars, pypdf=3382 chars, ~426 words).
-[PASS] Page Count & Fill: 1 page(s); last page vertical fill ~89%.
+[PASS] Cross-Section Phrase Repetition: No repeated multi-word phrases (≥ 4x) detected across sections.
+[PASS] Summary Filler: No filler phrases in the summary.
+[PASS] Repeated Status Labels: The headline is not echoed in the summary and no status label is repeated.
+[PASS] Stale Elapsed-Time Wording: No elapsed-time counts; ongoing entries read '– Present' or 'In progress'.
+[PASS] Text Extractability: Clean text stream verified (PyMuPDF=3380 chars, pypdf=3380 chars, ~426 words).
+[PASS] Page Count & Fill: 1 page(s); text area ~96% full (11 mm free above the bottom margin).
 [PASS] Embedded Images: 0 embedded raster images detected.
 [PASS] Single-Column Layout: Linear single-column block geometry confirmed.
+[PASS] Spacing Rhythm: Clear gaps under the name, headings, titles and sub-lines, and between entries.
+[PASS] Line Spacing: Every consecutive line pair keeps at least the wrapped-paragraph leading, plus a small gap between separate items.
+[PASS] List Style (Regular Weight + Bullets): Course/training entries are regular-weight bulleted lines.
+[PASS] Summary Restates List Sections: The summary does not restate course or certification names.
+[INFO] Visual Render: Rendered 1 page PNG(s) into output/previews
 [PASS] JD Keyword Coverage: Matched 39/42 extracted JD terms (93%).
 [INFO] JD Missing Terms (Verify Honestly): Not found in CV: vLLM, benchmarks, Saudi Arabic. Add ONLY if genuinely true; never fabricate gaps.
 [PASS] Keyword Stuffing Guard: Keyword repetition density is natural (max non-stopword count ≤ 8).
---- Summary: 18 PASS | 0 WARN | 0 FAIL | 1 INFO ---
+--- Summary: 26 PASS | 0 WARN | 0 FAIL | 2 INFO ---
 ```
 
 </details>
@@ -176,9 +211,9 @@ Example prompts:
 - "Audit `resume.pdf` against this posting, flag every ATS parsing issue or weak bullet, and rebuild a clean 1-page version."
 - "Create an Arabic (RTL) version of my CV and verify both PDF and DOCX."
 
-## 15 Automated Verification Checks
+## Automated Verification Checks
 
-Several of the 15 check categories emit separate sub-checks—Contact (email and phone), Writing Quality (skill percentages, weak openers, and AI-slop), and JD matching (keyword coverage and stuffing density)—so a passing PDF run with `--jd` produces 18 `PASS` lines (skipping the DOCX-only checks).
+`audit_ats.py` runs 15 check categories; several emit sub-checks (Contact, Writing Quality, Spacing/List Style, and JD matching). A passing PDF run with `--jd` and `--render-dir` produces 26 `PASS` and 2 `INFO` lines, a plain PDF run produces 24 `PASS`, and a DOCX run produces 25 `PASS`.
 
 <details>
 <summary>Everything <code>audit_ats.py</code> checks on every PDF and DOCX build</summary>
@@ -188,7 +223,7 @@ Several of the 15 check categories emit separate sub-checks—Contact (email and
 | 1 | File Size | Files exceeding 1 MB (warns over 300 KB) | `FAIL` / `WARN` |
 | 2 | Filename Hygiene | Generic names (`CV.pdf`, `Final_v2`), spaces, non-ASCII characters | `WARN` |
 | 3 | Text Extractability | Scanned, image-only, or flattened PDFs (checked with PyMuPDF and pypdf) | `FAIL` |
-| 4 | Page Count and Fill Ratio | Unexpected overflow or sparse trailing pages under 45% fill | `FAIL` / `WARN` |
+| 4 | Page Count and Fill | Wrong page count, sparse trailing pages, single pages under 85% filled, content touching the bottom margin | `FAIL` / `WARN` |
 | 5 | Embedded Images and Shapes | Photos, logos, charts, icons, Word drawings | `FAIL` |
 | 6 | DOCX Structural Purity | Tables, text boxes, contact info in headers/footers, risky fonts | `FAIL` / `WARN` |
 | 7 | Single-Column Geometry | Side-by-side multi-line block splits in PDFs | `FAIL` |
@@ -198,8 +233,9 @@ Several of the 15 check categories emit separate sub-checks—Contact (email and
 | 11 | Canonical Section Headings | Creative headings (`My Journey`, `Toolbox`) that break ATS classifiers | `WARN` |
 | 12 | Date Standardization | Ambiguous `MM/YY` or year-only (`2021 - 2022`) date ranges | `WARN` |
 | 13 | Tokenization Integrity | Slash-glued skill chains (`Python/Linux/ROCm/Git`) | `WARN` |
-| 14 | Writing Quality and Anti-Slop | Skill percentages (`Python 85%`), passive openers (`Responsible for`), AI clichés | `FAIL` / `WARN` |
-| 15 | JD Keyword Match and Density | Missing JD terms (honest gap report) and keyword stuffing (> 8x repetition) | `PASS` / `WARN` |
+| 14 | Writing Quality and Anti-Slop | Skill percentages (`Python 85%`), passive openers (`Responsible for`), AI clichés, filler phrases, cross-section phrase repetition, repeated status labels/headline, stale elapsed-time wording, a summary that restates course/certificate names | `FAIL` / `WARN` |
+| 15 | Spacing, Rhythm and List Style | Cramped title/sub-line/heading gaps, any line pair below the wrapped-paragraph leading rule (`FAIL`), bold or unbulleted course list rows | `FAIL` / `WARN` |
+| — | JD Keyword Match and Density (`--jd`) | Missing JD terms (honest gap report) and keyword stuffing (over 8x repetition) | `PASS` / `WARN` / `INFO` |
 
 </details>
 
@@ -207,7 +243,10 @@ Several of the 15 check categories emit separate sub-checks—Contact (email and
 
 ```text
 ats-cvs/
-├── .agents/       # ats-cv-builder skill (SKILL.md, references, templates, scripts, examples)
+├── .agents/       # ats-cv-builder skill (SKILL.md, references, templates, scripts, examples, tests)
 ├── assets/        # Banner, avatar, platform logos (@lobehub/icons-static-svg@1.107.0), and previews
-└── integrations/  # Universal chat prompt, GrokBot skill, and IDE rule adapters
+├── integrations/  # Universal chat prompt, GrokBot skill, and IDE rule adapters
+└── output/        # Local build output (gitignored — keep personal CVs here, never commit them)
 ```
+
+Personal CV files belong in `output/` (ignored) or outside the repository. Never commit real names, phone numbers, email addresses, or your own CV PDFs/DOCX.
