@@ -16,8 +16,13 @@ Checks:
  11. Canonical section headings recognition
  12. Date format standardization
  13. Slash-glued token detection
- 14. Weak bullet openers, fake skill percentages & Anti-AI-Slop buzzword detector
+ 14. Weak bullet openers, fake skill percentages, AI-slop buzzwords, summary filler, repeated
+     status labels, stale elapsed-time wording & summaries that restate course/certificate names
  15. Optional Job Description (--jd) keyword coverage & stuffing density analysis
+
+Also measures what Gate 3 (visual inspection) checks by eye, so a failure can be caught before delivery:
+page-fill balance (empty band above the bottom margin), tight title/sub-line/bullet spacing,
+regular-weight bulleted course lists, and a summary that restates those lists.
 """
 
 from __future__ import annotations
@@ -28,6 +33,38 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from cv_checks import (  # noqa: E402
+    FILLER_PATTERNS,
+    STALE_PATTERNS,
+    find_filler,
+    find_stale_wording,
+    status_label_repeats,
+    summary_restatements,
+)
+
+
+# Share of the text area (between the margins) a single-page CV should use. Below FILL_WARN the
+# page shows a large empty band; the builder aims for FILL_TARGET_LOW..FILL_TARGET_HIGH. The top of
+# the band leaves room for the DOCX, which renders a little looser than Typst.
+FILL_WARN = 0.85
+FILL_TARGET_LOW = 0.87
+FILL_TARGET_HIGH = 0.95
+# Smallest acceptable clear gaps (points) between a title and its sub-line, and a sub-line and bullets.
+MIN_TITLE_SUB_GAP = 3.0
+MIN_SUB_BULLET_GAP = 3.0
+# Headings whose entries are simple lists that must be regular-weight bulleted lines (EN + AR).
+LIST_HEADINGS = {
+    "courses", "courses & workshops", "training", "workshops", "certifications",
+    "الدورات التدريبية", "الدورات وورش العمل", "الشهادات", "الشهادات المهنية",
+}
+# Word's line box is ~1.15em tall for Arial-like fonts and the extra leading of multiple line
+# spacing sits above the line. Shared with build_docx.py so a DOCX gap is measured the same way
+# it is built.
+WORD_LINE_FACTOR = 1.15
+GLYPH_BOX_FACTOR = 1.117
 
 
 @dataclass
@@ -169,6 +206,297 @@ STOPWORDS = {
 }
 
 
+def heading_key(text: str) -> str:
+    return re.sub(r"[:\-–—_]+$", "", text.strip()).strip().lower()
+
+
+def is_heading(text: str) -> bool:
+    return heading_key(text) in CANONICAL_HEADINGS_EN or text.strip() in CANONICAL_HEADINGS_AR
+
+
+SUMMARY_HEADINGS = {"summary", "professional summary", "executive summary", "profile", "الملخص المهني", "نبذة مهنية"}
+
+
+def summary_text(full_text: str) -> str:
+    """The summary section: text between a summary heading and the next canonical heading."""
+    out: list[str] = []
+    inside = False
+    for raw in full_text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if heading_key(line) in SUMMARY_HEADINGS:
+            inside = True
+            continue
+        if inside:
+            if is_heading(line):
+                break
+            out.append(line)
+    return " ".join(out)
+
+
+def document_headline(full_text: str) -> str:
+    """The headline line under the name (line 2 of the document), or '' when it cannot be told apart."""
+    lines = [ln.strip() for ln in full_text.splitlines() if ln.strip()]
+    if len(lines) < 3:
+        return ""
+    candidate = lines[1]
+    if is_heading(candidate) or len(candidate) > 80 or "@" in candidate or not 2 <= len(candidate.split()) <= 10:
+        return ""
+    return candidate
+
+
+def text_area_fill(page) -> tuple[float, float]:
+    """Return (fill, free_mm) for `page`.
+
+    fill    = how far down the text area (the box between the margins) the content reaches; 1.0 means
+              it touches the bottom margin.
+    free_mm = empty height left above the bottom margin, in millimetres.
+    Margins are estimated from the text itself: the smaller of the left and right text insets is
+    taken as a uniform margin, which is how this skill's templates lay out a page.
+    """
+    blocks = [b for b in page.get_text("blocks") if b[6] == 0 and str(b[4]).strip()]
+    if not blocks:
+        return 0.0, 0.0
+    page_w, page_h = page.rect.width, page.rect.height
+    left = min(b[0] for b in blocks)
+    right = page_w - max(b[2] for b in blocks)
+    margin = max(0.0, min(left, right, page_w * 0.15))
+    bottom = max(b[3] for b in blocks)
+    text_h = max(1.0, page_h - 2 * margin)
+    free = max(0.0, page_h - margin - bottom)
+    return max(0.0, min(1.2, (bottom - margin) / text_h)), free * 25.4 / 72.0
+
+
+def page_rows(page) -> list[dict]:
+    """Text lines merged into visual rows (a title and its right-aligned date become one row)."""
+    lines: list[dict] = []
+    for blk in page.get_text("dict")["blocks"]:
+        if blk.get("type") != 0:
+            continue
+        for ln in blk["lines"]:
+            spans = [s for s in ln["spans"] if s["text"].strip()]
+            if not spans:
+                continue
+            bold = all(("bold" in s["font"].lower()) or bool(s["flags"] & 16) for s in spans)
+            lines.append({
+                "text": "".join(s["text"] for s in ln["spans"]).strip(),
+                "top": ln["bbox"][1], "bottom": ln["bbox"][3], "left": ln["bbox"][0],
+                "size": max(s["size"] for s in spans),
+                "bold": bold,
+            })
+    lines.sort(key=lambda ln: (ln["top"], ln["left"]))
+    rows: list[dict] = []
+    for ln in lines:
+        if rows:
+            prev = rows[-1]
+            overlap = min(prev["bottom"], ln["bottom"]) - max(prev["top"], ln["top"])
+            if overlap > 0.5 * min(prev["bottom"] - prev["top"], ln["bottom"] - ln["top"]):
+                prev["top"], prev["bottom"] = min(prev["top"], ln["top"]), max(prev["bottom"], ln["bottom"])
+                prev["text"] = f"{prev['text']}   {ln['text']}" if ln["left"] >= prev["left"] else f"{ln['text']}   {prev['text']}"
+                prev["bold"] = prev["bold"] and ln["bold"]
+                prev["size"] = max(prev["size"], ln["size"])
+                continue
+        rows.append(dict(ln))
+    return rows
+
+
+def is_bullet_row(text: str) -> bool:
+    """A bulleted line. The marker is first in LTR text and last in extracted RTL text."""
+    stripped = text.strip()
+    return stripped.startswith("•") or stripped.endswith("•")
+
+
+def classify_rows(rows: list[dict]) -> list[str]:
+    """Label each row: heading, title, subline, bullet or text (read in document order)."""
+    kinds: list[str] = []
+    for idx, row in enumerate(rows):
+        if is_bullet_row(row["text"]):
+            kind = "bullet"
+        elif row["bold"]:
+            kind = "heading" if is_heading(row["text"]) else "title"
+        elif idx > 0 and kinds[idx - 1] in ("heading", "title", "subline"):
+            kind = "subline"
+        else:
+            kind = "text"
+        kinds.append(kind)
+    return kinds
+
+
+RHYTHM_LIMITS = (
+    ("title", "subline", MIN_TITLE_SUB_GAP),      # employer/institution line under its title
+    ("subline", "bullet", MIN_SUB_BULLET_GAP),    # first bullet under a sub-line
+    ("heading", None, MIN_TITLE_SUB_GAP),         # first row under a section heading
+)
+
+
+def rhythm_issues(rows: list[dict], where: str = "") -> list[str]:
+    """Flag cramped gaps. Each row needs text, bold and `gap` (clear points to the next row)."""
+    issues: list[str] = []
+    kinds = classify_rows(rows)
+    for idx, (cur, nxt) in enumerate(zip(rows, rows[1:])):
+        gap = cur.get("gap")
+        if gap is None:
+            continue
+        for want_cur, want_next, minimum in RHYTHM_LIMITS:
+            if kinds[idx] != want_cur or (want_next and kinds[idx + 1] != want_next):
+                continue
+            if gap < minimum:
+                above = "heading" if want_cur == "heading" else want_cur
+                issues.append(f"{where}'{nxt['text'][:32]}…' sits only {gap:.1f}pt below its {above}")
+            break
+    return issues
+
+
+def pdf_spacing_rhythm_issues(doc) -> list[str]:
+    """Cramped gaps in a PDF, measured between rendered text rows."""
+    issues: list[str] = []
+    for pno, page in enumerate(doc, start=1):
+        rows = page_rows(page)
+        for cur, nxt in zip(rows, rows[1:]):
+            cur["gap"] = nxt["top"] - cur["bottom"]
+        if len(rows) > 1 and rows[0]["size"] >= rows[1]["size"] + 4 and rows[0]["gap"] < MIN_TITLE_SUB_GAP:
+            issues.append(f"p{pno}: the headline sits only {rows[0]['gap']:.1f}pt under the name")
+        issues.extend(rhythm_issues(rows, where=f"p{pno}: "))
+    return issues
+
+
+def _para_is_bold(paragraph) -> bool:
+    """True when the leading runs are bold (a right-aligned date after a tab does not count)."""
+    lead = []
+    for run in paragraph.runs:
+        if "\t" in run.text:
+            break
+        if run.text.strip():
+            lead.append(run)
+    return bool(lead) and all(bool(r.bold) for r in lead)
+
+
+def _para_first_size(paragraph) -> float | None:
+    """Font size (pt) of the paragraph's first run with text. Hyperlink runs count: python-docx
+    lists only direct child runs, so a contact line made of a link would otherwise read as 0pt."""
+    from docx.oxml.ns import qn
+
+    for run in paragraph._p.iter(qn("w:r")):
+        text = "".join(t.text or "" for t in run.iter(qn("w:t")))
+        sizes = run.xpath("./w:rPr/w:sz/@w:val")
+        if text.strip() and sizes:
+            return int(sizes[0]) / 2.0
+    return None
+
+
+def _para_top_leading(paragraph) -> float:
+    """Half the leading a renderer adds above a multiple-spaced line (Word puts it on top; the
+    audit credits half, so the check holds for renderers that split it above and below)."""
+    multiple = paragraph.paragraph_format.line_spacing
+    if not isinstance(multiple, float) or multiple <= 1.0:
+        return 0.0
+    size = _para_first_size(paragraph)
+    if size is None:
+        return 0.0
+    return 0.5 * max(0.0, WORD_LINE_FACTOR * multiple - GLYPH_BOX_FACTOR) * size
+
+
+def _para_border_room(paragraph) -> float:
+    """Vertical room a paragraph's bottom border takes below its text (space in pt + width)."""
+    from docx.oxml.ns import qn
+
+    p_pr = paragraph._p.pPr
+    if p_pr is None:
+        return 0.0
+    bottom = p_pr.find(qn("w:pBdr") + "/" + qn("w:bottom"))
+    if bottom is None:
+        return 0.0
+    space = float(bottom.get(qn("w:space"), 0))
+    width = float(bottom.get(qn("w:sz"), 0)) / 8.0
+    return space + width
+
+
+def _para_gap_pt(cur, nxt) -> float:
+    """Clear gap between two paragraphs as a reader sees it, in points."""
+    after = cur.paragraph_format.space_after
+    before = nxt.paragraph_format.space_before
+    return (
+        (after.pt if after is not None else 0.0)
+        + (before.pt if before is not None else 0.0)
+        + _para_border_room(cur)
+        + _para_top_leading(nxt)
+    )
+
+
+def docx_spacing_rhythm_issues(paragraphs) -> list[str]:
+    """Cramped gaps in a DOCX, measured from paragraph spacing (before/after) in points."""
+    rows = []
+    for cur, nxt in zip(paragraphs, paragraphs[1:]):
+        rows.append({"text": cur.text.strip(), "bold": _para_is_bold(cur), "gap": _para_gap_pt(cur, nxt)})
+    return rhythm_issues(rows)
+
+
+def list_entry_name(row_text: str) -> str:
+    """The entry name on a bulleted list row: before ' – provider' (after it in extracted RTL text)."""
+    rtl = row_text.strip().endswith("•")
+    text = row_text.strip().strip("•").strip()
+    parts = [p.strip() for p in re.split(r"\s{2,}|\t", text) if p.strip()]  # drop the right-aligned date
+    if parts:
+        text = parts[-1] if rtl else parts[0]
+    segments = text.split(" – ")
+    name = (segments[-1] if rtl else segments[0]).strip()
+    return re.sub(r"\s*\([^)]*$", "", name).strip()  # a name cut inside "(BLS – CPR)" keeps its clean start
+
+
+def list_style_issues(texts: list[str], bold_flags: list[bool]) -> tuple[list[str], bool, list[str]]:
+    """Entries inside course/training lists must be regular-weight bulleted lines.
+
+    `texts` are rows or paragraphs in reading order. A continuation line (one that follows a
+    bulleted entry, such as a URL) is not an entry and is skipped. Returns (issues, list_found,
+    entry names).
+    """
+    issues: list[str] = []
+    names: list[str] = []
+    in_list = False
+    has_list = False
+    for idx, (text, bold) in enumerate(zip(texts, bold_flags)):
+        if is_heading(text):
+            in_list = heading_key(text) in LIST_HEADINGS
+            continue
+        if not in_list or not text:
+            continue
+        has_list = True
+        previous_is_bullet = idx > 0 and is_bullet_row(texts[idx - 1])
+        if is_bullet_row(text):
+            if bold:
+                issues.append(f"'{text.strip('• ')[:40]}' is bold; list entries must be regular weight")
+            names.append(list_entry_name(text))
+        elif not previous_is_bullet:
+            issues.append(f"'{text[:40]}' is not bulleted; list entries must use bullets")
+    return issues, has_list, names
+
+
+def list_section_results(full_text: str, issues: list[str], has_list: bool, names: list[str]) -> list[CheckResult]:
+    """Gate 1 results for simple lists: regular-weight bullets, and a summary that does not
+    restate the entries (courses and certifications already have their own section)."""
+    results: list[CheckResult] = []
+    if issues:
+        results.append(CheckResult("WARN", "List Style (Regular Weight + Bullets)", "; ".join(issues[:4]) + "."))
+    elif has_list:
+        results.append(CheckResult("PASS", "List Style (Regular Weight + Bullets)", "Course/training entries are regular-weight bulleted lines."))
+    if has_list and not issues:
+        restated = summary_restatements(summary_text(full_text), names)
+        if len(restated) >= 2:
+            shown = ", ".join(f"'{n}'" for n in restated[:4])
+            results.append(
+                CheckResult(
+                    "WARN",
+                    "Summary Restates List Sections",
+                    f"The summary repeats {len(restated)} course/certification names ({shown}) that already have their own section. "
+                    "Keep the summary to identity, scope and target.",
+                )
+            )
+        else:
+            results.append(CheckResult("PASS", "Summary Restates List Sections", "The summary does not restate course or certification names."))
+    return results
+
+
 def inspect_pdf(path: Path, target_pages: int | None, render_dir: Path | None) -> tuple[str, list[str], list[CheckResult]]:
     import fitz  # PyMuPDF
     from pypdf import PdfReader
@@ -190,24 +518,21 @@ def inspect_pdf(path: Path, target_pages: int | None, render_dir: Path | None) -
         word_count = len(full_text.split())
         results.append(CheckResult("PASS", "Text Extractability", f"Clean text stream verified (PyMuPDF={len(full_text.strip())} chars, pypdf={len(pypdf_text.strip())} chars, ~{word_count} words)."))
 
-    # Page count & last-page fill check
-    last_page = doc[-1]
-    blocks = last_page.get_text("blocks")
-    text_blocks = [b for b in blocks if b[6] == 0 and str(b[4]).strip()]
-    page_h = last_page.rect.height
-    max_y = max((b[3] for b in text_blocks), default=0.0)
-    fill_ratio = (max_y / page_h) if page_h > 0 else 0.0
+    # Page count & page-fill balance (measured inside the text area, between the margins)
+    fill_ratio, free_mm = text_area_fill(doc[-1])
 
     if target_pages is not None and page_count != target_pages:
-        results.append(CheckResult("FAIL", "Page Count", f"PDF has {page_count} page(s), expected {target_pages}. Last page fill: {fill_ratio * 100:.0f}%."))
+        results.append(CheckResult("FAIL", "Page Count", f"PDF has {page_count} page(s), expected {target_pages}. Last page uses ~{fill_ratio * 100:.0f}% of its text area."))
     elif page_count > 1 and fill_ratio < 0.45:
-        results.append(CheckResult("WARN", "Page Count & Overflow", f"PDF spans {page_count} pages, but page {page_count} is only {fill_ratio * 100:.0f}% full (orphan spill). Adjust spacing, margins, or font size to fit {page_count - 1} page(s)—never add or inflate content."))
+        results.append(CheckResult("WARN", "Page Count & Overflow", f"PDF spans {page_count} pages, but page {page_count} uses only {fill_ratio * 100:.0f}% of its text area (orphan spill). Adjust spacing, margins, or font size to fit {page_count - 1} page(s)—never add or inflate content."))
     elif page_count > 2:
         results.append(CheckResult("WARN", "Page Count", f"PDF is {page_count} pages. Ensure this is an executive/academic CV; most ATS CVs should be 1–2 pages."))
-    elif fill_ratio > 0.96:
-        results.append(CheckResult("WARN", "Page Margins / Fill", f"Page {page_count} vertical fill is {fill_ratio * 100:.0f}% — very close to bottom edge."))
+    elif fill_ratio > 0.99:
+        results.append(CheckResult("WARN", "Page Margins / Fill", f"Content on page {page_count} touches the bottom margin. Leave a little clearance with spacing or margins."))
+    elif page_count == 1 and fill_ratio < FILL_WARN:
+        results.append(CheckResult("WARN", "Page Fill Balance", f"Unbalanced empty space: content stops {free_mm:.0f} mm above the bottom margin (text area only {fill_ratio * 100:.0f}% used). Fix with layout only—spacing, margins or font size (build_pdf.py balances this automatically). Never add, repeat or inflate content."))
     else:
-        results.append(CheckResult("PASS", "Page Count & Fill", f"{page_count} page(s); last page vertical fill ~{fill_ratio * 100:.0f}%."))
+        results.append(CheckResult("PASS", "Page Count & Fill", f"{page_count} page(s); text area ~{fill_ratio * 100:.0f}% full ({free_mm:.0f} mm free above the bottom margin)."))
 
     # Embedded images check
     total_images = sum(len(page.get_images(full=True)) for page in doc)
@@ -236,6 +561,18 @@ def inspect_pdf(path: Path, target_pages: int | None, render_dir: Path | None) -
         results.append(CheckResult("FAIL", "Single-Column Layout", f"Detected {multi_col_hits} side-by-side multi-line block pair(s) indicative of a two-column layout."))
     else:
         results.append(CheckResult("PASS", "Single-Column Layout", "Linear single-column block geometry confirmed."))
+
+    # Spacing rhythm: the numbers behind the Gate 3 visual inspection
+    rhythm = pdf_spacing_rhythm_issues(doc)
+    if rhythm:
+        results.append(CheckResult("WARN", "Spacing Rhythm", f"{len(rhythm)} cramped gap(s): " + "; ".join(rhythm[:4]) + ". Open up the gap under titles and headings, or loosen meta.spacing_scale."))
+    else:
+        results.append(CheckResult("PASS", "Spacing Rhythm", "Clear gaps under the name, headings, titles and sub-lines."))
+
+    # Course / training lists must be regular-weight bulleted lines, not restated in the summary
+    all_rows = [row for page in doc for row in page_rows(page)]
+    style, has_list, names = list_style_issues([r["text"] for r in all_rows], [r["bold"] for r in all_rows])
+    results.extend(list_section_results(full_text, style, has_list, names))
 
     # Clickable hyperlinks extraction
     uris: list[str] = []
@@ -323,6 +660,22 @@ def inspect_docx(path: Path) -> tuple[str, list[str], list[CheckResult]]:
         results.append(CheckResult("WARN", "DOCX Font Metric Portability", f"Uses {', '.join(sorted(risky_fonts))}; Linux-based ATS DOCX previewers may substitute wider fonts. Leave bottom margin buffer or prefer Arial/Georgia."))
     else:
         results.append(CheckResult("PASS", "DOCX Font Portability", f"Cross-platform font(s) used: {', '.join(sorted(used_fonts)) or 'Default'}."))
+
+    # Spacing rhythm and list style: the same Gate 3 measurements as for PDFs, read from paragraph formatting
+    paras = [p for p in doc.paragraphs if p.text.strip()]
+    rhythm = docx_spacing_rhythm_issues(paras)
+    if len(paras) > 1 and paras[0].runs and paras[1].runs:
+        name_pt = paras[0].runs[0].font.size.pt if paras[0].runs[0].font.size else 0.0
+        head_pt = paras[1].runs[0].font.size.pt if paras[1].runs[0].font.size else 0.0
+        if name_pt >= head_pt + 4 and _para_gap_pt(paras[0], paras[1]) < MIN_TITLE_SUB_GAP:
+            rhythm.insert(0, f"the headline sits only {_para_gap_pt(paras[0], paras[1]):.1f}pt under the name")
+    if rhythm:
+        results.append(CheckResult("WARN", "Spacing Rhythm", f"{len(rhythm)} cramped gap(s): " + "; ".join(rhythm[:4]) + ". Open up the gap under titles and headings, or loosen meta.spacing_scale."))
+    else:
+        results.append(CheckResult("PASS", "Spacing Rhythm", "Clear gaps under the name, headings, titles and sub-lines."))
+
+    style, has_list, names = list_style_issues([p.text.strip() for p in paras], [_para_is_bold(p) for p in paras])
+    results.extend(list_section_results(full_text, style, has_list, names))
 
     # Clickable hyperlinks from relationships
     uris: list[str] = []
@@ -495,6 +848,28 @@ def run_content_and_unicode_checks(path: Path, full_text: str, uris: list[str]) 
         )
     else:
         results.append(CheckResult("PASS", "Cross-Section Phrase Repetition", "No repeated multi-word phrases (≥ 4x) detected across sections."))
+
+    # 12. Summary filler, stale elapsed-time wording and repeated status labels
+    summary = summary_text(full_text)
+    if summary:
+        filler = find_filler(summary)
+        if filler:
+            results.append(CheckResult("WARN", "Summary Filler", f"Summary contains filler phrase(s): {', '.join(filler)}. State identity, scope and target only."))
+        else:
+            results.append(CheckResult("PASS", "Summary Filler", "No filler phrases in the summary."))
+
+        repeats = status_label_repeats(document_headline(full_text), summary, [])
+        if repeats:
+            first = repeats[0]
+            results.append(CheckResult("WARN", "Repeated Status Labels", first[0].upper() + first[1:] + "".join(f"; {r}" for r in repeats[1:]) + "."))
+        else:
+            results.append(CheckResult("PASS", "Repeated Status Labels", "The headline is not echoed in the summary and no status label is repeated."))
+
+    stale = find_stale_wording(full_text)
+    if stale:
+        results.append(CheckResult("WARN", "Stale Elapsed-Time Wording", f"Found {', '.join(stale)}: wording that goes out of date. Use 'start date – Present' when the start date is known, otherwise 'In progress'."))
+    else:
+        results.append(CheckResult("PASS", "Stale Elapsed-Time Wording", "No elapsed-time counts; ongoing entries read '– Present' or 'In progress'."))
 
     return results
 

@@ -1,0 +1,126 @@
+{
+  "meta": {
+    "language": "en",
+    "direction": "ltr",
+    "page_size": "a4",
+    "target_pages": 1,
+    "region": "ksa_gcc",
+    "font_family": "Arial",
+    "font_size_pt": 10.5,
+    "margin_mm": 15.0,
+    "line_spacing": 1.12,
+    "target_type": "internship",
+    "target_role": "Nursing Intern",
+    "section_order": [
+      "summary",
+      "education",
+      "internships",
+      "certifications",
+      "courses",
+      "skills",
+      "languages"
+    ]
+  },
+  "contact": {
+    "full_name": "Noura Example",
+    "headline": "Nursing Intern",
+    "email": "noura.example@example.com",
+    "links": [
+      {
+        "label": "linkedin.com/in/noura-example",
+        "url": "https://linkedin.com/in/noura-example"
+      }
+    ]
+  },
+  "summary": "Pre-graduation nursing placement at Example General Hospital: ward rotations in medical-surgical and emergency care under registered-nurse supervision, with a focus on safe medication administration, patient observation and accurate charting.",
+  "education": [
+    {
+      "degree": "Bachelor of Science in Nursing",
+      "institution": "Example University",
+      "location": "Example City",
+      "graduation_date": "Expected Jun 2027",
+      "coursework": ["Medical-Surgical Nursing", "Pharmacology", "Pathophysiology"]
+    },
+    {
+      "degree": "High School Diploma",
+      "institution": "Example Secondary School"
+    }
+  ],
+  "internships": [
+    {
+      "title": "Nursing Intern",
+      "organization": "Example General Hospital",
+      "department": "Medical-Surgical Ward",
+      "location": "Example City",
+      "bullets": [
+        "Rotates through the medical-surgical ward under the direct supervision of a registered nurse.",
+        "Documents intake, output and vital signs in the electronic record for staff sign-off."
+      ]
+    },
+    {
+      "title": "Student Nurse Assistant",
+      "organization": "Example Health Clinic",
+      "start_date": "Jun 2025",
+      "bullets": [
+        "Prepares exam rooms, checks equipment and restocks supplies before each clinic session.",
+        "Records vital signs for the nurse on duty and flags out-of-range readings."
+      ]
+    },
+    {
+      "title": "Clinical Observation Volunteer",
+      "organization": "Example Primary Care Center",
+      "start_date": "Jan 2025",
+      "end_date": "May 2025",
+      "bullets": [
+        "Observed intake and triage procedures at a primary-care center and recorded visit notes for staff review.",
+        "Guided patients to the correct clinic rooms and explained waiting times in Arabic and English."
+      ]
+    }
+  ],
+  "certifications": [
+    {
+      "name": "Basic Life Support (BLS)",
+      "issuer": "Example Training Center",
+      "date": "Mar 2025",
+      "expiry": "2027"
+    },
+    {
+      "name": "Infection Prevention Certificate"
+    }
+  ],
+  "courses": [
+    {
+      "name": "Medication Safety Workshop",
+      "provider": "Example University",
+      "date": "Oct 2025",
+      "duration": "8 hours"
+    },
+    {
+      "name": "Patient Communication Skills",
+      "provider": "Example Health Academy"
+    },
+    {
+      "name": "Wound Care Basics"
+    }
+  ],
+  "skills": [
+    {
+      "category": "Clinical",
+      "items": ["Vital signs monitoring", "Infection prevention", "Electronic documentation"]
+    },
+    {
+      "category": "Tools",
+      "items": ["Training electronic health record (demo environment)", "Microsoft Excel"]
+    }
+  ],
+  "languages": [
+    {
+      "language": "Arabic",
+      "proficiency": "Native"
+    },
+    {
+      "language": "English",
+      "proficiency": "Professional working proficiency"
+    }
+  ]
+}

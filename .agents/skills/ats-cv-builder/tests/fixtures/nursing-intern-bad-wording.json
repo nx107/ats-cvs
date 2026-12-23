@@ -1,0 +1,94 @@
+{
+  "_comment": "Regression fixture for the failed nursing-intern run. Every wording problem the audit must catch: the headline repeated in the summary, filler, elapsed-time wording that goes stale, a summary that restates course and certificate names, and a date-less internship. All names, organisations and addresses are fictional.",
+  "meta": {
+    "language": "en",
+    "direction": "ltr",
+    "page_size": "a4",
+    "target_pages": 1,
+    "region": "ksa_gcc",
+    "font_family": "Arial",
+    "font_size_pt": 10.5,
+    "margin_mm": 15.0,
+    "line_spacing": 1.12,
+    "target_type": "internship",
+    "target_role": "Nursing Intern",
+    "section_order": [
+      "summary",
+      "education",
+      "internships",
+      "certifications",
+      "courses",
+      "skills",
+      "languages"
+    ]
+  },
+  "contact": {
+    "full_name": "Noura Example",
+    "headline": "Nursing Intern",
+    "location": "Example City",
+    "phone": "+966 50 000 0000",
+    "email": "noura.example@example.com"
+  },
+  "summary": "Highly motivated Nursing Intern at Example General Hospital, currently six months into the pre-graduation internship year at Example University. Completed Basic Life Support, Medication Safety Workshop, Patient Communication Skills and Wound Care Basics. Passionate about patient care and eager to learn.",
+  "education": [
+    {
+      "degree": "Bachelor of Science in Nursing",
+      "institution": "Example University",
+      "location": "Example City",
+      "graduation_date": "Expected Jun 2027"
+    }
+  ],
+  "internships": [
+    {
+      "title": "Nursing Intern",
+      "organization": "Example General Hospital",
+      "location": "Example City",
+      "hours": "120 clinical hours",
+      "bullets": [
+        "Six months completed on the medical-surgical ward under registered-nurse supervision.",
+        "Completed 120 supervised clinical hours and recorded vital signs in the electronic record.",
+        "Hard-working team player who assisted with patient intake and discharge paperwork."
+      ]
+    }
+  ],
+  "certifications": [
+    {
+      "name": "Basic Life Support (BLS)",
+      "issuer": "Example Training Center",
+      "date": "Mar 2025"
+    }
+  ],
+  "courses": [
+    {
+      "name": "Medication Safety Workshop",
+      "provider": "Example University",
+      "date": "Oct 2025"
+    },
+    {
+      "name": "Patient Communication Skills",
+      "provider": "Example Health Academy",
+      "date": "Sep 2025"
+    },
+    {
+      "name": "Wound Care Basics",
+      "provider": "Example Health Academy",
+      "date": "Aug 2025"
+    }
+  ],
+  "skills": [
+    {
+      "category": "Clinical",
+      "items": ["Vital signs monitoring", "Infection prevention", "Electronic documentation"]
+    }
+  ],
+  "languages": [
+    {
+      "language": "Arabic",
+      "proficiency": "Native"
+    },
+    {
+      "language": "English",
+      "proficiency": "Professional working proficiency"
+    }
+  ]
+}

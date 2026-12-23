@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "ats-cv-builder/cv-data.schema.json",
   "title": "ATS-Compliant CV Structured Data",
-  "description": "Single source of truth for generating synchronized ATS-pure PDF (Typst) and DOCX (python-docx) CVs.",
+  "description": "Single source of truth for generating synchronized ATS-pure PDF (Typst) and DOCX (python-docx) CVs. Only a malformed shape stops a build. A missing date, provider or contact fact never does: the document is built without it and the builder prints a WARNING (never re-ask the user, never invent the fact).",
   "type": "object",
   "required": ["meta", "contact"],
   "properties": {
@@ -23,6 +23,18 @@
         "font_size_pt": { "type": "number", "minimum": 9.5, "maximum": 12.0, "default": 10.5 },
         "margin_mm": { "type": "number", "minimum": 12.0, "maximum": 22.0, "default": 15.0 },
         "line_spacing": { "type": "number", "minimum": 1.0, "maximum": 1.25, "default": 1.12 },
+        "spacing_scale": {
+          "type": "number",
+          "minimum": 0.7,
+          "maximum": 2.0,
+          "default": 1.0,
+          "description": "Multiplier for every gap in the template (title to sub-line, entry to entry, heading, list rows). 1.0 is the template's own rhythm. Structural gaps never drop below 3pt of clear space and list rows never sit tighter than nominal bullets, whatever the value."
+        },
+        "auto_balance": {
+          "type": "boolean",
+          "default": true,
+          "description": "For a 1-page CV, build_pdf.py measures the page and adjusts spacing_scale, font_size_pt and margin_mm until the page is 87-95% full. Layout only: content is never added, cut or rewritten. Set false to keep the layout exactly as given."
+        },
         "target_type": {
           "type": "string",
           "enum": ["job", "internship", "course", "general"],
@@ -58,17 +70,17 @@
     },
     "contact": {
       "type": "object",
-      "required": ["full_name", "location", "phone", "email"],
+      "required": ["full_name"],
       "properties": {
         "full_name": { "type": "string", "minLength": 2 },
-        "headline": { "type": "string" },
-        "location": { "type": "string" },
+        "headline": { "type": "string", "description": "Role or status, said once. The summary must not open by repeating it." },
+        "location": { "type": "string", "description": "Optional. If the user skips it, the line is built without it." },
         "work_authorization": {
           "type": "string",
           "description": "Optional. Use for KSA/GCC (e.g., Saudi National) or relocation status; omit for US/Canada/EU unless relevant."
         },
-        "phone": { "type": "string" },
-        "email": { "type": "string" },
+        "phone": { "type": "string", "description": "Optional. A skipped fact is reported as a WARNING and never invented or re-asked." },
+        "email": { "type": "string", "description": "Optional. A skipped fact is reported as a WARNING and never invented or re-asked." },
         "links": {
           "type": "array",
           "items": {
@@ -87,14 +99,14 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["title", "company", "start_date", "end_date", "bullets"],
+        "required": ["title", "company"],
         "properties": {
           "title": { "type": "string" },
           "company": { "type": "string" },
           "location": { "type": "string" },
-          "start_date": { "type": "string", "description": "Standard MMM YYYY format (e.g., May 2021)" },
-          "end_date": { "type": "string", "description": "Standard MMM YYYY or Present" },
-          "bullets": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+          "start_date": { "type": "string", "description": "Optional. MMM YYYY (e.g., May 2021). With no end_date it renders as 'May 2021 – Present'." },
+          "end_date": { "type": "string", "description": "Optional. MMM YYYY or Present. With neither date the column is left empty (internships: 'In progress'). Never write elapsed time such as 'six months completed' instead of a date." },
+          "bullets": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Optional. Omit rather than sending an empty array." }
         }
       }
     },
@@ -103,15 +115,15 @@
       "description": "Internships, clinical rotations, hospital/lab practicums, and co-op placements.",
       "items": {
         "type": "object",
-        "required": ["title", "organization", "start_date", "end_date", "bullets"],
+        "required": ["title", "organization"],
         "properties": {
           "title": { "type": "string" },
           "organization": { "type": "string" },
           "department": { "type": "string" },
           "location": { "type": "string" },
-          "start_date": { "type": "string", "description": "Standard MMM YYYY format" },
-          "end_date": { "type": "string", "description": "Standard MMM YYYY or Present" },
-          "hours": { "type": "string", "description": "Optional supervised hours, e.g., 240 clinical hours" },
+          "start_date": { "type": "string", "description": "Optional. MMM YYYY (e.g., May 2021). With no end_date it renders as 'May 2021 – Present'." },
+          "end_date": { "type": "string", "description": "Optional. MMM YYYY or Present. With neither date the column is left empty (internships: 'In progress'). Never write elapsed time such as 'six months completed' instead of a date." },
+          "hours": { "type": "string", "description": "Optional supervised hours, e.g., 240 clinical hours. State hours only for a completed placement; a running total goes stale." },
           "bullets": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
         }
       }
@@ -148,12 +160,12 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["degree", "institution", "graduation_date"],
+        "required": ["degree", "institution"],
         "properties": {
           "degree": { "type": "string" },
           "institution": { "type": "string" },
           "location": { "type": "string" },
-          "graduation_date": { "type": "string", "minLength": 2, "description": "Required. e.g., Jun 2024, Expected Jun 2027, or In Progress" },
+          "graduation_date": { "type": "string", "minLength": 2, "description": "Optional. Jun 2024, Expected Jun 2027, or In Progress. When missing, the date column is left empty." },
           "gpa": { "type": "string" },
           "honors": { "type": "string" },
           "coursework": { "type": "array", "items": { "type": "string" } }
@@ -164,12 +176,12 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "issuer", "date"],
+        "required": ["name"],
         "properties": {
           "name": { "type": "string" },
-          "issuer": { "type": "string" },
-          "date": { "type": "string", "description": "Standard MMM YYYY format" },
-          "expiry": { "type": "string" },
+          "issuer": { "type": "string", "description": "Optional. Omitted from the line when missing." },
+          "date": { "type": "string", "description": "Optional. MMM YYYY. Omitted from the line when missing." },
+          "expiry": { "type": "string", "description": "Optional. YYYY, or MMM YYYY." },
           "credential_id": { "type": "string" },
           "url": { "type": "string" },
           "url_label": { "type": "string" }
@@ -181,11 +193,11 @@
       "description": "Completed courses and workshops (kept distinct from formal certifications and clinical/practical experience).",
       "items": {
         "type": "object",
-        "required": ["name", "provider", "date"],
+        "required": ["name"],
         "properties": {
           "name": { "type": "string" },
-          "provider": { "type": "string", "description": "Issuing institution, university, hospital, or platform" },
-          "date": { "type": "string", "description": "Standard MMM YYYY format" },
+          "provider": { "type": "string", "description": "Optional. Issuing institution, university, hospital, or platform. Omitted from the line when missing." },
+          "date": { "type": "string", "description": "Optional. MMM YYYY. Omitted from the line when missing." },
           "duration": { "type": "string", "description": "Optional, e.g., 12 hours" },
           "url": { "type": "string" },
           "url_label": { "type": "string" }
