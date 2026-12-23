@@ -11,7 +11,9 @@ Design guarantees:
 The DOCX mirrors resources/ats-cv.typ so PDF and DOCX stay synchronized: the same section order,
 the same wording for ongoing entries ("Start – Present", "In progress") and the same spacing
 tokens. Simple lists (certifications, courses, awards, publications, memberships) are
-regular-weight bulleted lines.
+regular-weight bulleted lines. Spacing follows one rule in both builders: a gap introduces the
+element AFTER it, and no section leaves a trailing gap, so every heading sits the same distance
+below whatever precedes it (only a heading's own bottom border room stays on the heading).
 
 A user who answered "skip" gets a document built from the available information: missing dates,
 providers or other optional facts produce WARNING lines on stderr, never an error exit.
@@ -360,9 +362,10 @@ def build_docx(data: dict, output_path: Path) -> None:
         r_date = p.add_run(right_text)
         set_run_font(r_date, font_name, size, bold=False, italic=False, is_rtl=is_rtl)
 
-    def add_title_line(left_runs: list[tuple[str, bool, bool]], right_text: str, before: float = 0.0, sub_size: float = sub_pt) -> None:
-        """Bold entry title with an optional right-aligned date."""
-        p = para(before=before, after=gap_pt(SPACING_TOKENS["title_sub"], sub_size), keep_with_next=True)
+    def add_title_line(left_runs: list[tuple[str, bool, bool]], right_text: str, before: float = 0.0) -> None:
+        """Bold entry title with an optional right-aligned date. The gap to the lines under it is
+        carried by the line that follows (leading-gap rule)."""
+        p = para(before=before, keep_with_next=True)
         right_text = _s(right_text)
         for text_val, is_bold, is_italic in left_runs:
             if not text_val:
@@ -372,8 +375,8 @@ def build_docx(data: dict, output_path: Path) -> None:
         if right_text:
             add_right_date(p, right_text, date_pt)
 
-    def add_sub_line(text_val: str, italic: bool = False, size: float = sub_pt, url: str = "") -> None:
-        p = para(after=gap_pt(SPACING_TOKENS["sub_body"]), keep_with_next=True)
+    def add_sub_line(text_val: str, before: float = 0.0, italic: bool = False, size: float = sub_pt, url: str = "") -> None:
+        p = para(before=before, keep_with_next=True)
         if url:
             add_hyperlink(p, url, text_val, font_name, size)
         else:
@@ -385,24 +388,26 @@ def build_docx(data: dict, output_path: Path) -> None:
         p.paragraph_format.right_indent = Inches(0.18) if is_rtl else Inches(0.0)
         p.paragraph_format.first_line_indent = Inches(-0.14)
 
-    def add_bullet(text_val: str, first: bool) -> None:
-        p = para(before=0.0 if first else gap_pt(list_bullet, floor=0.5, min_em=MIN_BULLET_GAP_EM))
+    def add_bullet(text_val: str, before: float) -> None:
+        p = para(before=before)
         _hang(p)
         r_bullet = p.add_run("• ")
         set_run_font(r_bullet, font_name, base_pt, bold=False, is_rtl=is_rtl)
         r_text = p.add_run(text_val)
         set_run_font(r_text, font_name, base_pt, bold=False, is_rtl=is_rtl)
 
-    def add_bullets(items: list) -> None:
+    def add_bullets(items: list, first_before: float = 0.0) -> None:
+        """Bullets under an entry: the first carries the gap from the header above it."""
         first = True
         for b in items:
             if _s(b):
-                add_bullet(_s(b), first)
+                gap_before = first_before if first else gap_pt(list_bullet, base_pt, floor=0.5, min_em=MIN_BULLET_GAP_EM)
+                add_bullet(_s(b), gap_before)
                 first = False
 
-    def add_list_row(left_text: str, right_text: str = "") -> None:
+    def add_list_row(left_text: str, right_text: str = "", before: float = 0.0) -> None:
         """Regular-weight bulleted line, with an optional right-aligned date. Never bold."""
-        p = para(after=gap_pt(SPACING_TOKENS["list_item"], floor=0.5, min_em=MIN_ROW_GAP_EM))
+        p = para(before=before)
         _hang(p)
         r_bullet = p.add_run("• ")
         set_run_font(r_bullet, font_name, base_pt, bold=False, is_rtl=is_rtl)
@@ -411,9 +416,9 @@ def build_docx(data: dict, output_path: Path) -> None:
         if _s(right_text):
             add_right_date(p, _s(right_text), date_pt)
 
-    def add_detail_line(parts: list[tuple[str, str]]) -> None:
+    def add_detail_line(parts: list[tuple[str, str]], before: float = 0.0) -> None:
         """Indented line under a list row: (text, url, italic) parts joined by ' | '."""
-        p = para(after=gap_pt(SPACING_TOKENS["list_item"], small_pt, floor=0.5, min_em=MIN_ROW_GAP_EM))
+        p = para(before=before)
         p.paragraph_format.left_indent = Inches(0.0) if is_rtl else Inches(0.18)
         p.paragraph_format.right_indent = Inches(0.18) if is_rtl else Inches(0.0)
         shown = 0
@@ -431,19 +436,37 @@ def build_docx(data: dict, output_path: Path) -> None:
             shown += 1
 
     def entry_gap(idx: int) -> float:
-        return gap_pt(SPACING_TOKENS["entry"]) if idx > 0 else 0.0
+        return gap_pt(SPACING_TOKENS["entry"], base_pt) if idx > 0 else 0.0
+
+    def body_gap(has_sub: bool, below: float) -> float:
+        """Gap from an entry header to the lines under it: from the secondary line when there is
+        one, otherwise straight from the title (the template's `body-gap`)."""
+        token = SPACING_TOKENS["sub_body"] if has_sub else SPACING_TOKENS["title_sub"]
+        return gap_pt(token, below)
+
+    def item_gap(idx: int, below: float) -> float:
+        """Leading gap before a simple-list row after the first; the first row has none."""
+        return gap_pt(SPACING_TOKENS["list_item"], below, floor=0.5, min_em=MIN_ROW_GAP_EM) if idx > 0 else 0.0
+
+    def detail_before() -> float:
+        """Leading gap before a row's detail line."""
+        return gap_pt(SPACING_TOKENS["list_item"], small_pt, floor=0.5, min_em=MIN_ROW_GAP_EM)
 
     # ================= CONTACT BLOCK (BODY TOP) =================
     # The name is 20pt: its descender eats into the gap, so the gap is sized from the name itself.
     name_gap = max(NAME_MIN_GAP_PT, NAME_GAP_EM * NAME_SIZE_PT * spacing_scale)
-    next_size = headline_pt if _s(contact.get("headline")) else date_pt
-    p_name = para(after=round(max(clear_floor(next_size), name_gap - NAME_OVERLAP_PT - top_leading(next_size)), 2), keep_with_next=True)
+
+    def name_before(next_pt: float) -> float:
+        """Gap under the 20pt name: its descender eats into the gap, so it is sized from the name."""
+        return round(max(clear_floor(next_pt), name_gap - NAME_OVERLAP_PT - top_leading(next_pt)), 2)
+
+    p_name = para(keep_with_next=True)
     r_name = p_name.add_run(full_name if is_ar else full_name.upper())
     set_run_font(r_name, font_name, NAME_SIZE_PT, bold=True, color=TEXT_DARK, is_rtl=is_rtl)
 
     headline = _s(contact.get("headline"))
     if headline:
-        p_hl = para(after=gap_pt(SPACING_TOKENS["sub_body"], date_pt), keep_with_next=True)
+        p_hl = para(before=name_before(headline_pt), keep_with_next=True)
         r_hl = p_hl.add_run(headline)
         set_run_font(r_hl, font_name, headline_pt, bold=True, color=TEXT_SUB, is_rtl=is_rtl)
 
@@ -458,7 +481,8 @@ def build_docx(data: dict, output_path: Path) -> None:
         c1_parts.append((_s(contact.get("email")), f"mailto:{_s(contact.get('email'))}"))
 
     if c1_parts:
-        p_c1 = para(after=gap_pt(SPACING_TOKENS["contact"], date_pt, floor=0.5, min_em=MIN_ROW_GAP_EM))
+        c1_before = gap_pt(SPACING_TOKENS["sub_body"], date_pt) if headline else name_before(date_pt)
+        p_c1 = para(before=c1_before)
         for idx, (lbl, href) in enumerate(c1_parts):
             if idx > 0:
                 sep = p_c1.add_run(" | ")
@@ -476,7 +500,7 @@ def build_docx(data: dict, output_path: Path) -> None:
             if lbl:
                 link_parts.append((lbl, _s(item.get("url"))))
     if link_parts:
-        p_c2 = para(after=gap_pt(SPACING_TOKENS["contact"], date_pt, floor=0.5, min_em=MIN_ROW_GAP_EM))
+        p_c2 = para(before=gap_pt(SPACING_TOKENS["contact"], date_pt, floor=0.5, min_em=MIN_ROW_GAP_EM))
         for idx, (lbl, href) in enumerate(link_parts):
             if idx > 0:
                 sep = p_c2.add_run(" | ")
@@ -512,8 +536,8 @@ def build_docx(data: dict, output_path: Path) -> None:
             rloc = _s(role.get("location"))
             sub = f"{comp} – {rloc}" if (comp and rloc) else (comp or rloc)
             if sub:
-                add_sub_line(sub, italic=True)
-            add_bullets(role.get("bullets", []) or [])
+                add_sub_line(sub, before=gap_pt(SPACING_TOKENS["title_sub"], sub_pt), italic=True)
+            add_bullets(role.get("bullets", []) or [], first_before=body_gap(bool(sub), base_pt))
 
     def render_internships() -> None:
         items = data.get("internships", []) or []
@@ -533,9 +557,10 @@ def build_docx(data: dict, output_path: Path) -> None:
                 parts.append(_s(item.get("location")))
             if _s(item.get("hours")):
                 parts.append(_s(item.get("hours")))
-            if parts:
-                add_sub_line(" – ".join(parts), italic=True)
-            add_bullets(item.get("bullets", []) or [])
+            sub = " – ".join(parts)
+            if sub:
+                add_sub_line(sub, before=gap_pt(SPACING_TOKENS["title_sub"], sub_pt), italic=True)
+            add_bullets(item.get("bullets", []) or [], first_before=body_gap(bool(sub), base_pt))
 
     def render_projects() -> None:
         items = data.get("projects", []) or []
@@ -551,16 +576,15 @@ def build_docx(data: dict, output_path: Path) -> None:
                 runs,
                 date_range(proj.get("start_date", ""), proj.get("end_date", ""), present_word),
                 before=entry_gap(idx),
-                sub_size=small_pt,
             )
             url = _s(proj.get("url"))
             ulbl = _s(proj.get("url_label") or url)
             if ulbl:
-                add_sub_line(ulbl, size=small_pt, url=url)
-            add_bullets(proj.get("bullets", []) or [])
+                add_sub_line(ulbl, before=gap_pt(SPACING_TOKENS["title_sub"], small_pt), size=small_pt, url=url)
+            add_bullets(proj.get("bullets", []) or [], first_before=body_gap(bool(ulbl), base_pt))
             techs = [_s(t) for t in (proj.get("technologies", []) or []) if _s(t)]
             if techs:
-                p_t = para(before=gap_pt(0.3, floor=0.5, min_em=MIN_ROW_GAP_EM))
+                p_t = para(before=gap_pt(0.3, date_pt, floor=0.5, min_em=MIN_ROW_GAP_EM))
                 r_tl = p_t.add_run(tech_label)
                 set_run_font(r_tl, font_name, date_pt, bold=True, is_rtl=is_rtl)
                 r_tv = p_t.add_run(list_sep.join(techs))
@@ -571,17 +595,20 @@ def build_docx(data: dict, output_path: Path) -> None:
         if not groups:
             return
         add_heading(sec_title("skills"))
+        shown = 0
         for g in groups:
             cat = _s(g.get("category"))
             items = [_s(x) for x in (g.get("items", []) or []) if _s(x)]
             if not items:
                 continue
-            p = para(after=gap_pt(0.45, floor=0.5, min_em=MIN_ROW_GAP_EM))
+            before = gap_pt(0.45, base_pt, floor=0.5, min_em=MIN_ROW_GAP_EM) if shown > 0 else 0.0
+            p = para(before=before)
             if cat:
                 r_c = p.add_run(f"{cat}: ")
                 set_run_font(r_c, font_name, base_pt, bold=True, is_rtl=is_rtl)
             r_v = p.add_run(list_sep.join(items))
             set_run_font(r_v, font_name, base_pt, is_rtl=is_rtl)
+            shown += 1
 
     def render_education() -> None:
         items = data.get("education", []) or []
@@ -593,18 +620,20 @@ def build_docx(data: dict, output_path: Path) -> None:
             inst = _s(edu.get("institution"))
             eloc = _s(edu.get("location"))
             line2 = f"{inst} – {eloc}" if (inst and eloc) else (inst or eloc)
+            has_sub = bool(line2)
             if line2:
-                add_sub_line(line2)
+                add_sub_line(line2, before=gap_pt(SPACING_TOKENS["title_sub"], sub_pt))
             extras = []
             if _s(edu.get("gpa")):
                 extras.append(f"GPA: {_s(edu.get('gpa'))}")
             if _s(edu.get("honors")):
                 extras.append(_s(edu.get("honors")))
             if extras:
-                add_sub_line(" | ".join(extras), size=date_pt)
+                add_sub_line(" | ".join(extras), before=body_gap(has_sub, date_pt), size=date_pt)
             courses = [_s(c) for c in (edu.get("coursework", []) or []) if _s(c)]
             if courses:
-                p_c = para()
+                courses_before = gap_pt(SPACING_TOKENS["sub_body"], date_pt) if extras else body_gap(has_sub, date_pt)
+                p_c = para(before=courses_before)
                 r_cl = p_c.add_run(course_label)
                 set_run_font(r_cl, font_name, date_pt, bold=True, is_rtl=is_rtl)
                 r_cv = p_c.add_run(list_sep.join(courses))
@@ -615,14 +644,14 @@ def build_docx(data: dict, output_path: Path) -> None:
         if not items:
             return
         add_heading(sec_title("certifications"))
-        for cert in items:
+        for idx, cert in enumerate(items):
             name = _s(cert.get("name"))
             issuer = _s(cert.get("issuer"))
             right = _s(cert.get("date"))
             expiry = _s(cert.get("expiry"))
             if expiry:
                 right = f"{right} (Exp. {expiry})" if right else f"Exp. {expiry}"
-            add_list_row(f"{name} – {issuer}" if issuer else name, right)
+            add_list_row(f"{name} – {issuer}" if issuer else name, right, before=item_gap(idx, base_pt))
             cred_id = _s(cert.get("credential_id"))
             url = _s(cert.get("url"))
             ulbl = _s(cert.get("url_label") or url)
@@ -632,24 +661,24 @@ def build_docx(data: dict, output_path: Path) -> None:
             if ulbl:
                 parts.append((ulbl, url, False))
             if parts:
-                add_detail_line(parts)
+                add_detail_line(parts, before=detail_before())
 
     def render_courses() -> None:
         items = data.get("courses", []) or []
         if not items:
             return
         add_heading(sec_title("courses"))
-        for c in items:
+        for idx, c in enumerate(items):
             label = _s(c.get("name"))
             if _s(c.get("provider")):
                 label += f" – {_s(c.get('provider'))}"
             if _s(c.get("duration")):
                 label += f" ({_s(c.get('duration'))})"
-            add_list_row(label, _s(c.get("date")))
+            add_list_row(label, _s(c.get("date")), before=item_gap(idx, base_pt))
             url = _s(c.get("url"))
             ulbl = _s(c.get("url_label") or url)
             if ulbl:
-                add_detail_line([(ulbl, url, False)])
+                add_detail_line([(ulbl, url, False)], before=detail_before())
 
     def render_languages() -> None:
         items = data.get("languages", []) or []
@@ -679,28 +708,28 @@ def build_docx(data: dict, output_path: Path) -> None:
             if _s(v.get("organization")):
                 runs.append((f" – {_s(v.get('organization'))}", False, False))
             add_title_line(runs, date_range(v.get("start_date", ""), v.get("end_date", ""), present_word), before=entry_gap(idx))
-            add_bullets(v.get("bullets", []) or [])
+            add_bullets(v.get("bullets", []) or [], first_before=body_gap(False, base_pt))
 
     def render_awards() -> None:
         items = data.get("awards", []) or []
         if not items:
             return
         add_heading(sec_title("awards"))
-        for a in items:
+        for idx, a in enumerate(items):
             title = _s(a.get("title"))
             if _s(a.get("issuer")):
                 title += f" – {_s(a.get('issuer'))}"
-            add_list_row(title, _s(a.get("date")))
+            add_list_row(title, _s(a.get("date")), before=item_gap(idx, base_pt))
             if _s(a.get("description")):
-                add_detail_line([(_s(a.get("description")), "", False)])
+                add_detail_line([(_s(a.get("description")), "", False)], before=detail_before())
 
     def render_publications() -> None:
         items = data.get("publications", []) or []
         if not items:
             return
         add_heading(sec_title("publications"))
-        for pub in items:
-            add_list_row(_s(pub.get("title")), _s(pub.get("date")))
+        for idx, pub in enumerate(items):
+            add_list_row(_s(pub.get("title")), _s(pub.get("date")), before=item_gap(idx, base_pt))
             url = _s(pub.get("url"))
             ulbl = _s(pub.get("url_label") or url)
             parts = []
@@ -711,18 +740,18 @@ def build_docx(data: dict, output_path: Path) -> None:
             if ulbl:
                 parts.append((ulbl, url, False))
             if parts:
-                add_detail_line(parts)
+                add_detail_line(parts, before=detail_before())
 
     def render_memberships() -> None:
         items = data.get("memberships", []) or []
         if not items:
             return
         add_heading(sec_title("memberships"))
-        for m_item in items:
+        for idx, m_item in enumerate(items):
             left = _s(m_item.get("organization"))
             if _s(m_item.get("role")):
                 left += f" – {_s(m_item.get('role'))}"
-            add_list_row(left, date_range(m_item.get("start_date", ""), m_item.get("end_date", ""), present_word))
+            add_list_row(left, date_range(m_item.get("start_date", ""), m_item.get("end_date", ""), present_word), before=item_gap(idx, base_pt))
 
     renderers = {
         "summary": render_summary,
