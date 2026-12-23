@@ -42,13 +42,13 @@ Every CV produced under this skill MUST satisfy all 12 rules without exception:
 3. **Single-Column Linear Reading Order** — No two-column layouts, no sidebars, no tables (not even invisible borderless tables for right-aligned dates), no text boxes, no floating frames, no charts, no skill bars, no star ratings, no logos, and no icons replacing text.
 4. **Contact Info in Document Body Only** — Never place name, phone, email, or links inside Word Headers or Footers (multiple legacy ATS parsers ignore header/footer XML regions). Display visible URL text (e.g., `linkedin.com/in/handle`) **and** attach the clickable hyperlink.
 5. **Canonical Section Headings** — Use standard machine-recognized section names (`PROFESSIONAL SUMMARY`, `PROFESSIONAL EXPERIENCE`, `INTERNSHIPS & PRACTICAL EXPERIENCE` / `CLINICAL EXPERIENCE`, `PROJECTS`, `TECHNICAL SKILLS` / `SKILLS`, `EDUCATION`, `CERTIFICATIONS`, `COURSES & WORKSHOPS`, `LANGUAGES`). Never use creative labels (`My Journey`, `Toolbox`, `Who I Am`) or inflated labels (calling courses `"Clinical Training"`).
-6. **Standardized Dates** — Always use `MMM YYYY – MMM YYYY` or `MMM YYYY – Present` (e.g., `May 2021 – Jun 2022`). Never use year-only (`2021–2022`), seasonal (`Summer 2021`), or ambiguous numeric shorthand (`05/21`).
+6. **Standardized Dates** — Always use `MMM YYYY – MMM YYYY` or `MMM YYYY – Present` (e.g., `May 2021 – Jun 2022`). A known start with no end is `MMM YYYY – Present`; an internship with no dates at all is `In progress`. Never use year-only (`2021–2022`), seasonal (`Summer 2021`), ambiguous numeric shorthand (`05/21`), or elapsed-time wording that goes stale (`six months completed`, `120 hours completed` on an ongoing placement).
 7. **Clean Tokenization & Unicode Purity** — Disable OpenType ligatures (`fi`, `fl`, `ffi`) in PDF generation so text extraction never breaks words. Put spaces around dashes and separators (`Aleph – Apple Reseller`). Separate skills with commas—never slash-glue tokens (`Python, Linux, Git`, never `Python/Linux/Git`). Use standard ASCII/Unicode bullets (`•`), never dingbats or arrows.
 8. **Dynamic Section Ordering by Strength** — Place the strongest proof of fit for the *target role* in the top third of Page 1. Do not blindly put an unrelated degree above high-relevance projects or experience.
 9. **Region & Language Awareness** — Match page size, personal data disclosures, and typography to the target market (`A4` for KSA/GCC/EU/UK/APAC; `US Letter` for US/Canada). Follow legal norms on photos and nationality/work authorization. For Arabic CVs, verify logical RTL Unicode extraction.
 10. **Single Source of Truth → Dual Format Export** — Author candidate data in structured JSON conforming to [cv-data.schema.json](./resources/cv-data.schema.json), then compile **both** an ATS-pure PDF (via Typst) and a table-free DOCX (via `python-docx`). Never create PDFs via OS "Print to PDF".
 11. **Master CV + Focused Track Variants** — Maintain one exhaustive Master CV ([master-cv-template.md](./resources/master-cv-template.md)), then derive dedicated role-specific CVs. Never submit a single unfocused CV mixing unrelated tracks at equal weight.
-12. **Mandatory 4-Gate Verification (Hard Pre-Delivery Blocker)** — Never deliver a CV without passing: (1) Automated audit script (`audit_ats.py`), (2) Raw extracted text reading-order inspection, (3) **Visual PNG page-render inspection** (`audit_ats.py --render-dir` + inspecting every rendered page image for spacing under the name, heading clearance, density, and page balance), and (4) 10-second human scan & truthfulness sign-off. Solve page-fill issues with **spacing, margins, and font size only**—never by adding, repeating, or inflating content.
+12. **Mandatory 4-Gate Verification (Hard Pre-Delivery Blocker)** — Never deliver a CV without passing: (1) Automated audit script (`audit_ats.py`), (2) Raw extracted text reading-order inspection, (3) **Visual PNG page-render inspection** (`audit_ats.py --render-dir` + inspecting every rendered page image for spacing under the name, heading clearance, density, and page balance), and (4) 10-second human scan & truthfulness sign-off. Solve page-fill issues with **spacing, margins, and font size only**—never by adding, repeating, or inflating content. The PDF auto-balancer does exactly this: it turns only `meta.spacing_scale`, `font_size_pt` and `margin_mm` until the page sits in the 87–95% fill band (target ~91%), or reports that layout alone cannot get there. Gate 3 also checks the spacing rules in the checklist below before delivery.
 
 ---
 
@@ -69,6 +69,7 @@ Before writing a single bullet or compiling any file, collect verified facts.
   5. **Routing & Contact Essentials**: Target region (`ksa_gcc`, `us_canada`, `eu_uk`, `global`), CV language (`en` or `ar`), and missing contact fields.
 - Ask all missing items in **one concise, grouped batch** of questions and wait for the user's reply.
 - **`"skip"` Override (No Blocking):** If the user replies `"skip"` (or asks to proceed with what was already given), build immediately using **only** the verified information provided—do **not** block, do **not** ask again, and do **not** invent missing details (omit unknown optional fields cleanly).
+- **Skipped or missing facts never block a build.** The builders stop only on malformed JSON; a missing phone, location, graduation date, provider/issuer or internship date prints a `WARNING` line and the document is built without it. Date-less internships render as `In progress`; a known start with no end renders as `Start – Present`. If the audit then reports a `FAIL` caused only by a skipped fact (e.g. `No phone number found`), report it once at delivery—never re-ask or fill it in.
 
 ### Phase 2: Job Description Dissection & Keyword Strategy
 
@@ -127,6 +128,8 @@ Apply the complete writing playbook in [Content Writing & Action Verbs](./refere
      - **Experience / Internships & Practical Experience** = concrete actions, environments (hospital/ward/lab/company), and verified outcomes.
      - **Skills** = compact grouped noun index of hard skills/tools (no full sentences).
      - **Courses & Workshops** = exact course title, provider, and date only—do **not** pad courses with repetitive skill paragraphs or rename them `"clinical training"`.
+   - **Wording checks (`cv_checks.py` / `audit_ats.py`):** no filler phrases in the summary (`highly motivated`, `passionate about`, `eager to`); say a status label or headline once (not repeated in the summary and again in a section); the summary must not restate course/certification names that already have their own section; no elapsed-time wording that goes stale (`six months into…`, `six months completed`, `completed 120 hours`). These are reported as `WARNING`/audit `WARN`, never as build errors.
+   - **List sections** (Certifications, Courses & Workshops, Awards, Publications, Memberships) render every entry as a **regular-weight bulleted line** (never bold item names, never date-aligned rows); URLs, credential IDs and other details sit on an indented line under their bullet.
 3. **Professional Experience & Internships / Practical Experience** (Reverse chronological, 3–6 bullets per entry):
    - Use `experience` for formal jobs and `internships` for internships, clinical rotations, hospital/lab practicums, and co-op placements (never hide real internships inside Education or inflate classroom courses into clinical experience).
    - Consistent header hierarchy on every entry:
@@ -164,6 +167,8 @@ Apply the complete writing playbook in [Content Writing & Action Verbs](./refere
 | **Fonts (AR)** | `Arial`, `Tahoma`, `Cairo`, `Tajawal` | Verify clean Unicode extraction and logical RTL order; avoid decorative calligraphic fonts. |
 | **Type Scale** | Name: `20–24 pt` · Headings: `11–13 pt` · Body: `10–11 pt` | Never drop body text below `9.5–10 pt`. |
 | **Line Spacing** | `1.08–1.15` | Clean readability with subtle paragraph spacing between entries. |
+| **List Style** | Regular-weight bulleted lines | Certifications, courses, awards, publications and memberships use `•` bullets, never bold rows or tables. |
+| **Vertical Rhythm** | One rule, both formats | A gap introduces the element after it; no section leaves a trailing gap, so every heading sits the same distance below whatever precedes it. Structural gaps (title→employer, employer→first bullet, entry→entry, heading) never drop below 3 pt clear space; list rows/bullets keep their floors; sizes use whole half-points (name 20, headings ≥11, sub-line ≤10, dates/small ≤9.5). |
 | **File Size** | `< 1 MB` (target `< 250 KB`) | Pure text PDFs/DOCX are typically 20–120 KB. |
 | **File Naming** | `FirstName_LastName_TargetRole.pdf` / `.docx` | ASCII letters, underscores/hyphens only. Never `CV.pdf` or `CV_Final_v3.pdf`. |
 | **Submission Format** | Follow portal instructions; else **PDF** (modern ATS) or **DOCX** (legacy Taleo/iCIMS/SuccessFactors or Arabic portals) | Always keep BOTH `.pdf` and `.docx` synchronized. **NEVER use "Print to PDF".** |
@@ -173,11 +178,11 @@ Apply the complete writing playbook in [Content Writing & Action Verbs](./refere
 *(Replace `<skill-dir>` below with the folder containing this `SKILL.md` — e.g., `.agents/skills/ats-cv-builder` in this repo, or `~/.claude/skills/ats-cv-builder`, `~/.codex/skills/ats-cv-builder`, `~/.openclaw/skills/ats-cv-builder`, `.github/skills/ats-cv-builder` when installed elsewhere.)*
 
 1. Author the tailored CV data file as JSON conforming to [cv-data.schema.json](./resources/cv-data.schema.json) (see [sample-cv-ai-track.json](./examples/sample-cv-ai-track.json) for a complete reference).
-2. Compile the ATS-pure PDF via Typst (ligatures disabled, clean Unicode, clickable URLs, zero tables):
+2. Compile the ATS-pure PDF via Typst (ligatures disabled, clean Unicode, clickable URLs, zero tables). The balancer tweaks **only** `meta.spacing_scale`, `font_size_pt` and `margin_mm` to land in the 87–95% fill band; pass `--update-json` to write those layout values back so the DOCX matches, or `--no-balance` to keep the authored meta exactly:
    ```bash
-   python3 <skill-dir>/scripts/build_pdf.py <cv-data.json> <output.pdf>
+   python3 <skill-dir>/scripts/build_pdf.py <cv-data.json> <output.pdf> --update-json
    ```
-3. Build the synchronized ATS-pure DOCX (right-aligned tab stops, zero tables, zero text boxes, zero header/footer contact traps):
+3. Build the synchronized ATS-pure DOCX (right-aligned tab stops, zero tables, zero text boxes, zero header/footer contact traps, leading-gap rhythm identical to the PDF):
    ```bash
    python3 <skill-dir>/scripts/build_docx.py <cv-data.json> <output.docx>
    ```
@@ -192,14 +197,14 @@ No CV is complete until all four gates pass:
    python3 <skill-dir>/scripts/audit_ats.py <output.pdf> --jd <jd.txt> --dump-text
    python3 <skill-dir>/scripts/audit_ats.py <output.docx> --jd <jd.txt>
    ```
-   - Fix every `FAIL` (must be `0 FAIL`).
-   - Review and resolve every `WARN` (orphan page spill, weak bullet openers, AI-slop terms, inconsistent dates, missing high-priority JD keywords, slash-glued tokens, ligatures, hidden URLs).
+   - Fix every `FAIL` (must be `0 FAIL`). The one exception: a `FAIL` caused only by a fact the user chose to skip (e.g. no phone number) is reported once at delivery—never re-ask for it or invent it.
+   - Review and resolve every `WARN` (orphan page spill, weak bullet openers, AI-slop terms, filler phrases, repeated status labels/headline, stale elapsed-time wording, a summary that restates course/cert names, list entries that are bold or unbulleted, cramped rhythm, inconsistent dates, missing high-priority JD keywords, slash-glued tokens, ligatures, hidden URLs).
 2. **Gate 2 — Raw Text Reading-Order Audit**:
    - Inspect the `--dump-text` output line by line. Confirm Name → Contact → Headings → Entries → Bullets appear in exact logical top-to-bottom sequence with zero scrambled columns, missing characters, broken Arabic BiDi text, or glued words.
 3. **Gate 3 — Mandatory Visual Inspection (Hard Pre-Delivery Gate)**:
    - Render every PDF page to PNG (`python3 <skill-dir>/scripts/audit_ats.py <output.pdf> --render-dir <tmp-dir>`) and **visually open and inspect every PNG image** before delivering the CV to the user.
-   - Check: breathing room under the Name and Headline, clear vertical separation above and below every section heading, zero text collisions, clean margins, zero awkward 1-word widows, and balanced page fill.
-   - **Page-Fill Rule:** Adjust spacing, margins, or font size (`10–11.5 pt`) ONLY to balance page fill—**never** add filler text, repeat skills across sections, or inflate descriptions to fill white space.
+   - Check every rendered page against this checklist and fix anything that fails before delivery: (1) consistent spacing gaps in the header, Education and Internship blocks—the employer/institution line is never tight under its title, and the first bullet sits the same distance under the employer line everywhere; (2) the space before every section heading is the same regardless of what precedes it; (3) list sections are regular-weight bulleted lines; (4) no filler, no repeated status labels, no stale elapsed-time wording; (5) zero text collisions, clean margins, zero awkward 1-word widows; (6) balanced page fill (bottom whitespace matches the 87–95% band) with no unbalanced empty space.
+   - **Page-Fill Rule:** Adjust spacing, margins, or font size (`10–11.5 pt`) ONLY to balance page fill—**never** add filler text, repeat skills across sections, or inflate descriptions to fill white space. If the page is still under-filled after layout adjustments, leave the whitespace or add only verified facts; never pad.
 4. **Gate 4 — 10-Second Human Scan & Pre-Submission Sign-Off**:
    - Within 10 seconds, a recruiter must clearly answer: *Who is this? What target role do they fit? What is their strongest verified proof? Why shortlist them?*
    - Verify LinkedIn profile dates/titles match the CV, all links resolve (HTTP 200 / public repos), and the candidate can speak confidently to every single line and metric.
@@ -227,8 +232,11 @@ No CV is complete until all four gates pass:
   - [ats-cv.typ](./resources/ats-cv.typ) — Single-column, ligature-free Typst PDF template (EN/AR, A4/Letter).
   - [master-cv-template.md](./resources/master-cv-template.md) — Human-editable Master CV archive template.
 - **Executable Scripts**:
-  - [build_pdf.py](./scripts/build_pdf.py) — Validates JSON and compiles ATS-pure PDF via Typst.
+  - [build_pdf.py](./scripts/build_pdf.py) — Validates JSON and compiles ATS-pure PDF via Typst; layout-only auto-balance (`--update-json` writes the balanced layout meta back, `--no-balance` keeps authored meta).
   - [build_docx.py](./scripts/build_docx.py) — Generates table-free, tab-stop-aligned ATS-pure DOCX via `python-docx`.
   - [audit_ats.py](./scripts/audit_ats.py) — 15-check automated ATS verifier + JD keyword gap analyzer + visual page renderer.
+  - [cv_checks.py](./scripts/cv_checks.py) — Non-blocking content checks (missing facts, filler, stale wording, repeated labels, restated summary); shared by both builders and the audit.
+- **Tests**:
+  - [test_cv_builder.py](./tests/test_cv_builder.py) — Fictional-fixture regression tests (`python3 -m unittest discover -s tests -v` from the skill directory); includes the nursing-intern skipped-facts and bad-wording fixtures in `tests/fixtures/`.
 - **Examples**:
   - [sample-cv-ai-track.json](./examples/sample-cv-ai-track.json) — Complete verified example demonstrating schema, phrasing, and formatting.

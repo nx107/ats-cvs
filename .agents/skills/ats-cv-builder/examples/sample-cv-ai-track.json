@@ -6,9 +6,10 @@
     "target_pages": 1,
     "region": "ksa_gcc",
     "font_family": "Arial",
-    "font_size_pt": 9.8,
-    "margin_mm": 13.0,
-    "line_spacing": 1.10,
+    "font_size_pt": 9.5,
+    "margin_mm": 12.0,
+    "line_spacing": 1.0,
+    "spacing_scale": 0.78,
     "target_role": "Arabic AI Evaluation & LLM Operations Specialist",
     "section_order": [
       "summary",
