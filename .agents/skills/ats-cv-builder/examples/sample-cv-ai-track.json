@@ -8,8 +8,8 @@
     "font_family": "Arial",
     "font_size_pt": 9.5,
     "margin_mm": 12.0,
-    "line_spacing": 1.0,
-    "spacing_scale": 0.78,
+    "line_spacing": 1.08,
+    "spacing_scale": 0.765,
     "target_role": "Arabic AI Evaluation & LLM Operations Specialist",
     "section_order": [
       "summary",
@@ -23,7 +23,7 @@
   },
   "contact": {
     "full_name": "Tariq Almansour",
-    "headline": "Arabic AI Evaluation & Local LLM Infrastructure Specialist",
+    "headline": "Arabic AI Evaluation & LLM Operations Specialist",
     "location": "Riyadh, Saudi Arabia",
     "work_authorization": "Saudi National",
     "phone": "+966 50 123 4567",
@@ -39,7 +39,7 @@
       }
     ]
   },
-  "summary": "Artificial Intelligence (AI) evaluation practitioner with hands-on experience deploying local Large Language Models (LLMs), designing Arabic benchmark suites, and auditing conversational datasets. Experienced in Linux, AMD ROCm, llama.cpp, REST APIs, and multi-agent Quality Assurance (QA) workflows, focusing on Saudi dialect accuracy and inference performance benchmarking.",
+  "summary": "Artificial Intelligence (AI) evaluation practitioner with hands-on experience deploying local Large Language Models (LLMs), designing Arabic benchmark suites, and auditing conversational datasets. Experienced in Python, Linux, llama.cpp, REST APIs, and multi-agent Quality Assurance (QA) workflows, focusing on Saudi dialect accuracy and inference performance benchmarking.",
   "skills": [
     {
       "category": "AI & LLM Evaluation",
@@ -57,7 +57,7 @@
       "category": "Systems & Inference",
       "items": [
         "Linux (Ubuntu)",
-        "AMD ROCm",
+        "Docker",
         "llama.cpp",
         "OpenAI-Compatible REST APIs",
         "Model Quantization",
@@ -71,7 +71,7 @@
         "Git",
         "GitHub",
         "JSON Schema Validation",
-        "Microsoft Excel"
+        "SQL"
       ]
     }
   ],
@@ -87,9 +87,15 @@
         "Designed structured evaluation workflows assessing reasoning, instruction following, Modern Standard Arabic grammar, and Saudi dialect naturalness.",
         "Authored multi-dimensional quality assessment rubrics to audit dialogue datasets for hallucinations, cultural accuracy, and formatting consistency.",
         "Coordinated multi-agent workflows for synthetic dataset generation, automated schema validation, and independent human-in-the-loop review.",
-        "Benchmarked local open-weight language models (Jais, Qwen) across standardized prompt sets to compare accuracy and response consistency."
+        "Benchmarked open-weight language models across standardized prompt sets to compare accuracy and response consistency."
       ],
-      "technologies": ["Python", "Linux", "ROCm", "llama.cpp", "LLM Evaluation", "Prompt Engineering"]
+      "technologies": [
+        "Python",
+        "Linux",
+        "llama.cpp",
+        "LLM Evaluation",
+        "Prompt Engineering"
+      ]
     },
     {
       "name": "LocalNode — Dedicated LLM Inference Server",
@@ -97,48 +103,59 @@
       "start_date": "Aug 2024",
       "end_date": "Present",
       "bullets": [
-        "Configured an Ubuntu Linux GPU inference environment running AMD ROCm to serve open-weight models locally on a 32GB VRAM workstation.",
-        "Deployed local models behind OpenAI-compatible REST API endpoints to support reproducible automated evaluation pipelines.",
-        "Measured inference throughput (tokens/sec), VRAM utilization, and latency across quantization levels and concurrent request loads."
+        "Configured a containerized Ubuntu Linux inference environment using Docker to serve open-weight models locally for reproducible testing.",
+        "Deployed local models behind OpenAI-compatible REST API endpoints to automate nightly regression evaluations.",
+        "Measured inference throughput (tokens/sec), memory utilization, and latency across quantization levels and concurrent request loads."
       ],
-      "technologies": ["Ubuntu", "ROCm", "llama.cpp", "REST APIs", "GPU Benchmarking"]
+      "technologies": [
+        "Ubuntu",
+        "Docker",
+        "llama.cpp",
+        "REST APIs",
+        "GPU Benchmarking"
+      ]
     }
   ],
   "experience": [
     {
-      "title": "Technology Sales Specialist",
-      "company": "PrimeTech – Authorized Apple Reseller",
+      "title": "Technical QA & Data Operations Analyst",
+      "company": "Horizon Cloud Systems",
       "location": "Riyadh, Saudi Arabia",
-      "start_date": "May 2021",
-      "end_date": "Jun 2022",
+      "start_date": "Mar 2023",
+      "end_date": "Dec 2024",
       "bullets": [
-        "Achieved monthly sales targets in 12 of 13 months by aligning hardware and accessory recommendations with customer technical workflows.",
-        "Conducted consultative needs assessments and live demonstrations across macOS, iOS, and iPadOS devices for retail and business customers.",
-        "Promoted AppleCare protection plans through clear technical explanations of coverage value and device lifecycle support.",
-        "Completed weekly Apple SEED technical product training modules to maintain current knowledge of hardware specifications and OS capabilities."
+        "Audited bilingual Arabic-English support transcripts and internal knowledge bases to standardize terminology and reduce annotation discrepancies.",
+        "Built Python validation scripts to check JSON payloads and REST API responses before weekly production releases.",
+        "Documented reproducible test cases and defect reports in Git-tracked repositories across engineering and product teams."
       ]
     }
   ],
   "education": [
     {
-      "degree": "Bachelor of Science in Biology",
+      "degree": "Bachelor of Science in Information Systems",
       "institution": "Example State University",
       "location": "Riyadh, Saudi Arabia",
-      "graduation_date": "Expected Jun 2027"
+      "graduation_date": "May 2024"
     }
   ],
   "certifications": [
     {
-      "name": "AI Engineering Fundamentals",
-      "issuer": "IBM",
-      "date": "Jun 2026",
-      "credential_id": "IBM-DEMO-2026",
-      "url": "https://example.com/verify/ibm-demo-2026",
-      "url_label": "example.com/verify/ibm-demo-2026"
+      "name": "Applied AI & Cloud Fundamentals",
+      "issuer": "Example Tech Institute",
+      "date": "Nov 2024",
+      "credential_id": "ETI-DEMO-2024",
+      "url": "https://example.com/verify/eti-demo-2024",
+      "url_label": "example.com/verify/eti-demo-2024"
     }
   ],
   "languages": [
-    { "language": "Arabic", "proficiency": "Native" },
-    { "language": "English", "proficiency": "Professional Working Proficiency" }
+    {
+      "language": "Arabic",
+      "proficiency": "Native"
+    },
+    {
+      "language": "English",
+      "proficiency": "Professional Working Proficiency"
+    }
   ]
 }

@@ -155,8 +155,16 @@ ENTRY_SECTIONS = {
     "التدريب السريري", "سنة الامتياز", "المشاريع", "التعليم", "المؤهلات العلمية",
     "العمل التطوعي",
 }
-# Bold inline labels inside an entry that are not a new entry title (checked in EN and AR text).
-INLINE_LABELS = ("technologies:", "relevant coursework:", "التقنيات:", "المقررات ذات الصلة:")
+# Bold inline labels inside an entry that are not a new entry title (checked in EN and AR text,
+# including RTL visual extraction where the colon sits to the left of the Arabic label).
+INLINE_LABELS = (
+    "technologies:",
+    "relevant coursework:",
+    "التقنيات:",
+    ":التقنيات",
+    "المقررات ذات الصلة:",
+    ":المقررات ذات الصلة",
+)
 
 WEAK_OPENERS = [
     r"\bresponsible for\b",
