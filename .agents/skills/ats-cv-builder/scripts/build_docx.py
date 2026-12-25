@@ -36,7 +36,7 @@ from docx.shared import Inches, Mm, Pt, RGBColor
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from audit_ats import MIN_TITLE_SUB_GAP  # noqa: E402
-from cv_checks import collect_content_warnings, structural_errors  # noqa: E402
+from cv_checks import collect_content_warnings, is_safe_url, structural_errors  # noqa: E402
 from cv_spacing import (  # noqa: E402
     GLYPH_BOX_FACTOR,
     TYPE_OVERLAP,
@@ -148,7 +148,11 @@ def set_run_font(run, font_name: str, size_pt: float, bold: bool = False, italic
 
 
 def add_hyperlink(paragraph, url: str, label: str, font_name: str, size_pt: float) -> None:
-    """Attach a real clickable hyperlink with visible text label."""
+    """Attach a real clickable hyperlink with visible text label (safe schemes only)."""
+    if not is_safe_url(url):
+        r = paragraph.add_run(label)
+        set_run_font(r, font_name, size_pt, is_rtl=False)
+        return
     part = paragraph.part
     r_id = part.relate_to(
         url,
@@ -396,7 +400,7 @@ def build_docx(data: dict, output_path: Path) -> None:
         if _s(right_text):
             add_right_date(p, _s(right_text), date_pt)
 
-    def add_detail_line(parts: list[tuple[str, str]], before: float = 0.0) -> None:
+    def add_detail_line(parts: list[tuple[str, str, bool]], before: float = 0.0) -> None:
         """Indented line under a list row: (text, url, italic) parts joined by ' | '."""
         p = para(before=before)
         p.paragraph_format.left_indent = Inches(0.0) if is_rtl else Inches(0.18)
@@ -485,7 +489,8 @@ def build_docx(data: dict, output_path: Path) -> None:
             if lbl:
                 link_parts.append((lbl, _s(item.get("url"))))
     if link_parts:
-        p_c2 = para(before=space_before("contact", date_pt, above_pt=date_pt))
+        c2_before = space_before("contact", date_pt, above_pt=date_pt) if (headline or c1_parts) else name_before(date_pt)
+        p_c2 = para(before=c2_before)
         for idx, (lbl, href) in enumerate(link_parts):
             if idx > 0:
                 sep = p_c2.add_run(" | ")
@@ -617,7 +622,7 @@ def build_docx(data: dict, output_path: Path) -> None:
                 add_sub_line(" | ".join(extras), before=body_gap(has_sub, date_pt), size=date_pt)
             courses = [_s(c) for c in (edu.get("coursework", []) or []) if _s(c)]
             if courses:
-                courses_before = space_before("sub_body", date_pt, above_pt=sub_pt) if extras else body_gap(has_sub, date_pt)
+                courses_before = space_before("sub_body", date_pt, above_pt=date_pt) if extras else body_gap(has_sub, date_pt)
                 p_c = para(before=courses_before)
                 r_cl = p_c.add_run(course_label)
                 set_run_font(r_cl, font_name, date_pt, bold=True, is_rtl=is_rtl)

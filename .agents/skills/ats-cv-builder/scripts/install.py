@@ -195,8 +195,12 @@ TARGETS: dict[str, TargetSpec] = {
 
 
 def install_dir(src: Path, dst: Path, copy_mode: bool, dry_run: bool) -> str:
-    if dst.resolve() == src.resolve() if dst.exists() else False:
+    src_resolved = src.resolve()
+    same_target = dst.exists() and dst.resolve() == src_resolved
+    if same_target and not dst.is_symlink():
         return f"SKIP (already canonical source): {dst}"
+    if same_target and dst.is_symlink() and not copy_mode:
+        return f"SKIP (already symlinked to canonical source): {dst}"
     action = "COPY" if copy_mode else "SYMLINK"
     if dry_run:
         return f"[DRY-RUN] {action} {src} -> {dst}"
@@ -206,7 +210,7 @@ def install_dir(src: Path, dst: Path, copy_mode: bool, dry_run: bool) -> str:
     elif dst.is_dir():
         shutil.rmtree(dst)
     if copy_mode:
-        shutil.copytree(src, dst)
+        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", "*.py[cod]", ".DS_Store"))
     else:
         os.symlink(src, dst)
     return f"OK ({action}): {dst}"
@@ -215,6 +219,17 @@ def install_dir(src: Path, dst: Path, copy_mode: bool, dry_run: bool) -> str:
 def install_rule(src: Path, dst: Path, dry_run: bool) -> str:
     if not src.is_file():
         return f"WARN: Rule template missing: {src}"
+    # Shared repo-wide Copilot instructions file: append instead of overwriting user content.
+    if dst.name == "copilot-instructions.md" and dst.is_file():
+        existing = dst.read_text(encoding="utf-8")
+        if "# GitHub Copilot Instructions — ATS-CVs" in existing or "ats-cv-builder/SKILL.md" in existing:
+            return f"SKIP (already present in {dst.name}): {dst}"
+        if dry_run:
+            return f"[DRY-RUN] APPEND RULE {src.name} -> {dst}"
+        addition = src.read_text(encoding="utf-8").strip()
+        sep = "\n\n---\n\n" if existing.strip() else ""
+        dst.write_text(existing.rstrip() + sep + addition + "\n", encoding="utf-8")
+        return f"OK (APPENDED RULE): {dst}"
     if dry_run:
         return f"[DRY-RUN] WRITE RULE {src.name} -> {dst}"
     dst.parent.mkdir(parents=True, exist_ok=True)

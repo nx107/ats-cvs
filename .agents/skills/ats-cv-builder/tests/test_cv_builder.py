@@ -277,5 +277,138 @@ class LayoutAndParityTests(unittest.TestCase):
         self.assertTrue(any("previous entry" in i for i in issues), issues)
 
 
+class HardeningAndEdgeCaseTests(unittest.TestCase):
+    def test_structural_errors_rejects_malformed_types_and_unsafe_urls(self):
+        cases = [
+            {"meta": {"font_size_pt": "10pt"}, "contact": {"full_name": "Jane Example"}},
+            {"meta": {"font_size_pt": True}, "contact": {"full_name": "Jane Example"}},
+            {"meta": {"margin_mm": -5}, "contact": {"full_name": "Jane Example"}},
+            {"meta": {"target_pages": 0}, "contact": {"full_name": "Jane Example"}},
+            {"meta": {"section_titles": "bad"}, "contact": {"full_name": "Jane Example"}},
+            {"meta": {}, "contact": {"full_name": "Jane Example"}, "skills": [{"category": "Tech", "items": "Python"}]},
+            {"meta": {}, "contact": {"full_name": "Jane Example", "links": [{"label": "x", "url": "javascript:alert(1)"}]}},
+            {"meta": {}, "contact": {"full_name": "Jane Example", "links": [{"label": "x", "url": "linkedin.com/in/jane"}]}},
+            {"meta": {}, "contact": {"full_name": "Jane Example"}, "projects": [{"name": "P", "url": "file:///etc/passwd"}]},
+        ]
+        for payload in cases:
+            errs = cv_checks.structural_errors(payload)
+            self.assertTrue(errs, f"Expected structural error for {payload}")
+
+    def test_audit_flags_unsafe_hyperlink_and_handles_corrupt_files(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            dummy = tmp_path / "Jane_Example_Engineer.docx"
+            build_docx.build_docx(load(CLEAN), dummy)
+            results = audit_ats.run_content_and_unicode_checks(
+                dummy,
+                "Jane Example\njane@example.com\n+966 50 000 0000\nPROFESSIONAL SUMMARY\nSKILLS\nEDUCATION\n",
+                ["javascript:alert(1)"],
+            )
+            hl = [r for r in results if r.name == "Hyperlinks & Visible URLs"]
+            self.assertEqual(len(hl), 1)
+            self.assertEqual(hl[0].status, "FAIL")
+
+            corrupt_pdf = tmp_path / "Bad_File.pdf"
+            corrupt_pdf.write_bytes(b"not-a-pdf")
+            proc = subprocess.run(
+                [sys.executable, str(SKILL_DIR / "scripts" / "audit_ats.py"), str(corrupt_pdf)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 2)
+            self.assertNotIn("Traceback", proc.stderr)
+            self.assertIn("ERROR: Failed to read", proc.stderr)
+
+    def test_docx_audit_checks_last_paragraph_and_hyperlink_only_line2(self):
+        import docx
+        from docx.shared import Pt
+
+        data = {
+            "meta": {"language": "en", "direction": "ltr", "font_size_pt": 10.5, "line_spacing": 1.0, "spacing_scale": 1.0},
+            "contact": {
+                "full_name": "Jane Example",
+                "links": [{"label": "github.com/jane", "url": "https://github.com/jane"}],
+            },
+            "summary": "Systems technician focused on Linux administration and automated QA verification.",
+            "education": [
+                {"degree": "B.S. Computer Science", "institution": "Example University", "graduation_date": "May 2024"}
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "Jane_Example_Tech.docx"
+            build_docx.build_docx(data, out)
+            doc = docx.Document(str(out))
+            # Initially uncramped (links-only line 2 uses name gap).
+            self.assertEqual(audit_ats.docx_spacing_rhythm_issues([p for p in doc.paragraphs if p.text.strip()]), [])
+            # Cramp the very last paragraph (institution under degree) and verify detection.
+            doc.paragraphs[-1].paragraph_format.space_before = Pt(0)
+            issues = audit_ats.docx_spacing_rhythm_issues([p for p in doc.paragraphs if p.text.strip()])
+            self.assertTrue(any("Example University" in i for i in issues), issues)
+            # Cramp the hyperlink-only line 2 under the 20pt name and verify inspect_docx catches it.
+            doc.paragraphs[1].paragraph_format.space_before = Pt(0)
+            doc.save(str(out))
+            _txt, _uris, res = audit_ats.inspect_docx(out)
+            rhythm = [r for r in res if r.name == "Spacing Rhythm"][0]
+            self.assertEqual(rhythm.status, "WARN")
+            self.assertIn("under the name", rhythm.detail)
+
+    def test_arabic_coursework_uses_arabic_comma_in_both_formats(self):
+        ar_data = {
+            "meta": {"language": "ar", "direction": "rtl", "page_size": "a4"},
+            "contact": {"full_name": "سارة العتيبي", "email": "sara@example.com", "phone": "+966 50 123 4567"},
+            "education": [{
+                "degree": "بكالوريوس تمريض",
+                "institution": "جامعة نموذجية",
+                "graduation_date": "متوقع Jun 2027",
+                "coursework": ["تمريض باطني", "علم الأدوية"],
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            out_docx = tmp_path / "ar_cw.docx"
+            build_docx.build_docx(ar_data, out_docx)
+            self.assertIn("، ", docx_text(out_docx))
+            if TYPST and has_fitz():
+                import fitz
+
+                out_pdf = tmp_path / "ar_cw.pdf"
+                proc = build_pdf.compile_pdf(TYPST, build_pdf.TEMPLATE_PATH, ar_data, out_pdf)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                doc = fitz.open(str(out_pdf))
+                pdf_txt = doc[0].get_text("text")
+                doc.close()
+                self.assertIn("، ", pdf_txt)
+
+    def test_installer_preserves_copilot_instructions_and_supports_copy_over_symlink(self):
+        import install
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            proj = tmp_path / "repo"
+            ci = proj / ".github" / "copilot-instructions.md"
+            ci.parent.mkdir(parents=True)
+            ci.write_text("# Existing Repo Instructions\nKeep this line.\n", encoding="utf-8")
+
+            install.run_target(install.TARGETS["copilot"], home_dir=tmp_path, project_dir=proj, copy_mode=False, dry_run=False, print_prompt=False)
+            after_first = ci.read_text(encoding="utf-8")
+            self.assertIn("Keep this line.", after_first)
+            self.assertIn("# GitHub Copilot Instructions — ATS-CVs", after_first)
+            # Re-running must be idempotent (no duplicate block).
+            install.run_target(install.TARGETS["copilot"], home_dir=tmp_path, project_dir=proj, copy_mode=False, dry_run=False, print_prompt=False)
+            self.assertEqual(ci.read_text(encoding="utf-8"), after_first)
+
+            # Symlink install followed by --copy must replace symlink with a real copy without __pycache__.
+            home = tmp_path / "home"
+            dst = home / ".claude" / "skills" / "ats-cv-builder"
+            install.run_target(install.TARGETS["claude-code"], home_dir=home, project_dir=None, copy_mode=False, dry_run=False, print_prompt=False)
+            self.assertTrue(dst.is_symlink())
+            install.run_target(install.TARGETS["claude-code"], home_dir=home, project_dir=None, copy_mode=True, dry_run=False, print_prompt=False)
+            self.assertFalse(dst.is_symlink())
+            self.assertTrue(dst.is_dir())
+            self.assertEqual(list(dst.rglob("__pycache__")), [])
+
+
 if __name__ == "__main__":
     unittest.main()

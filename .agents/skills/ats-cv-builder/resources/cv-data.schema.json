@@ -20,9 +20,9 @@
           "default": "global"
         },
         "font_family": { "type": "string", "default": "Arial" },
-        "font_size_pt": { "type": "number", "minimum": 9.5, "maximum": 12.0, "default": 10.5 },
+        "font_size_pt": { "type": "number", "minimum": 9.5, "maximum": 12.0, "default": 10.2 },
         "margin_mm": { "type": "number", "minimum": 12.0, "maximum": 22.0, "default": 15.0 },
-        "line_spacing": { "type": "number", "minimum": 1.0, "maximum": 1.25, "default": 1.12 },
+        "line_spacing": { "type": "number", "minimum": 1.0, "maximum": 1.25, "default": 1.14 },
         "spacing_scale": {
           "type": "number",
           "minimum": 0.7,
@@ -165,7 +165,7 @@
           "degree": { "type": "string" },
           "institution": { "type": "string" },
           "location": { "type": "string" },
-          "graduation_date": { "type": "string", "minLength": 2, "description": "Optional. Jun 2024, Expected Jun 2027, or In Progress. When missing, the date column is left empty." },
+          "graduation_date": { "type": "string", "description": "Optional. Jun 2024, Expected Jun 2027, or In Progress. When missing or empty, the date column is left empty." },
           "gpa": { "type": "string" },
           "honors": { "type": "string" },
           "coursework": { "type": "array", "items": { "type": "string" } }

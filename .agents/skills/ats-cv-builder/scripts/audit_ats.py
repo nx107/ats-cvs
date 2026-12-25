@@ -43,6 +43,7 @@ from cv_checks import (  # noqa: E402
     STALE_PATTERNS,
     find_filler,
     find_stale_wording,
+    is_safe_url,
     status_label_repeats,
     summary_restatements,
 )
@@ -551,12 +552,16 @@ def _para_border_room(paragraph) -> float:
 
 
 def _para_gap_pt(cur, nxt) -> float:
-    """Clear gap between two paragraphs as a reader sees it, in points."""
+    """Clear gap between two paragraphs as a reader sees it, in points.
+
+    Word collapses adjacent space_after and space_before to max(after, before) per OOXML.
+    """
     after = cur.paragraph_format.space_after
     before = nxt.paragraph_format.space_before
+    after_pt = after.pt if after is not None else 0.0
+    before_pt = before.pt if before is not None else 0.0
     return (
-        (after.pt if after is not None else 0.0)
-        + (before.pt if before is not None else 0.0)
+        max(after_pt, before_pt)
         + _para_border_room(cur)
         + _para_top_leading(nxt)
     )
@@ -564,13 +569,16 @@ def _para_gap_pt(cur, nxt) -> float:
 
 def docx_spacing_rhythm_issues(paragraphs) -> list[str]:
     """Cramped gaps in a DOCX, measured from paragraph spacing (before/after) in points."""
+    if not paragraphs:
+        return []
     rows = []
-    for cur, nxt in zip(paragraphs, paragraphs[1:]):
+    for idx, cur in enumerate(paragraphs):
+        gap = _para_gap_pt(cur, paragraphs[idx + 1]) if idx + 1 < len(paragraphs) else None
         rows.append({
             "text": cur.text.strip(),
             "bold": _para_is_bold(cur),
             "has_bold": _para_has_bold(cur),
-            "gap": _para_gap_pt(cur, nxt),
+            "gap": gap,
         })
     return rhythm_issues(rows)
 
@@ -646,102 +654,103 @@ def inspect_pdf(path: Path, target_pages: int | None, render_dir: Path | None) -
 
     results: list[CheckResult] = []
     doc = fitz.open(str(path))
-    page_count = len(doc)
+    try:
+        page_count = len(doc)
 
-    # Extract text with both PyMuPDF and pypdf to ensure universal parseability
-    fitz_pages_text = [page.get_text("text") for page in doc]
-    full_text = "\n".join(fitz_pages_text)
+        # Extract text with both PyMuPDF and pypdf to ensure universal parseability
+        fitz_pages_text = [page.get_text("text") for page in doc]
+        full_text = "\n".join(fitz_pages_text)
 
-    pypdf_reader = PdfReader(str(path))
-    pypdf_text = "\n".join((p.extract_text() or "") for p in pypdf_reader.pages)
+        pypdf_reader = PdfReader(str(path))
+        pypdf_text = "\n".join((p.extract_text() or "") for p in pypdf_reader.pages)
 
-    if len(full_text.strip()) < 150 or len(pypdf_text.strip()) < 150:
-        results.append(CheckResult("FAIL", "Text Extractability", f"Extracted text too short (PyMuPDF={len(full_text.strip())} chars, pypdf={len(pypdf_text.strip())} chars). Possible scanned/image PDF."))
-    else:
-        word_count = len(full_text.split())
-        results.append(CheckResult("PASS", "Text Extractability", f"Clean text stream verified (PyMuPDF={len(full_text.strip())} chars, pypdf={len(pypdf_text.strip())} chars, ~{word_count} words)."))
+        if len(full_text.strip()) < 150 or len(pypdf_text.strip()) < 150:
+            results.append(CheckResult("FAIL", "Text Extractability", f"Extracted text too short (PyMuPDF={len(full_text.strip())} chars, pypdf={len(pypdf_text.strip())} chars). Possible scanned/image PDF."))
+        else:
+            word_count = len(full_text.split())
+            results.append(CheckResult("PASS", "Text Extractability", f"Clean text stream verified (PyMuPDF={len(full_text.strip())} chars, pypdf={len(pypdf_text.strip())} chars, ~{word_count} words)."))
 
-    # Page count & page-fill balance (measured inside the text area, between the margins)
-    fill_ratio, free_mm = text_area_fill(doc[-1])
+        # Page count & page-fill balance (measured inside the text area, between the margins)
+        fill_ratio, free_mm = text_area_fill(doc[-1])
 
-    if target_pages is not None and page_count != target_pages:
-        results.append(CheckResult("FAIL", "Page Count", f"PDF has {page_count} page(s), expected {target_pages}. Last page uses ~{fill_ratio * 100:.0f}% of its text area."))
-    elif page_count > 1 and fill_ratio < 0.45:
-        results.append(CheckResult("WARN", "Page Count & Overflow", f"PDF spans {page_count} pages, but page {page_count} uses only {fill_ratio * 100:.0f}% of its text area (orphan spill). Adjust spacing, margins, or font size to fit {page_count - 1} page(s)—never add or inflate content."))
-    elif page_count > 2:
-        results.append(CheckResult("WARN", "Page Count", f"PDF is {page_count} pages. Ensure this is an executive/academic CV; most ATS CVs should be 1–2 pages."))
-    elif fill_ratio > 0.99:
-        results.append(CheckResult("WARN", "Page Margins / Fill", f"Content on page {page_count} touches the bottom margin. Leave a little clearance with spacing or margins."))
-    elif page_count == 1 and fill_ratio < FILL_WARN:
-        results.append(CheckResult("WARN", "Page Fill Balance", f"Unbalanced empty space: content stops {free_mm:.0f} mm above the bottom margin (text area only {fill_ratio * 100:.0f}% used). Fix with layout only—spacing, margins or font size (build_pdf.py balances this automatically). Never add, repeat or inflate content."))
-    else:
-        results.append(CheckResult("PASS", "Page Count & Fill", f"{page_count} page(s); text area ~{fill_ratio * 100:.0f}% full ({free_mm:.0f} mm free above the bottom margin)."))
+        if target_pages is not None and page_count != target_pages:
+            results.append(CheckResult("FAIL", "Page Count", f"PDF has {page_count} page(s), expected {target_pages}. Last page uses ~{fill_ratio * 100:.0f}% of its text area."))
+        elif page_count > 1 and fill_ratio < 0.45:
+            results.append(CheckResult("WARN", "Page Count & Overflow", f"PDF spans {page_count} pages, but page {page_count} uses only {fill_ratio * 100:.0f}% of its text area (orphan spill). Adjust spacing, margins, or font size to fit {page_count - 1} page(s)—never add or inflate content."))
+        elif page_count > 2:
+            results.append(CheckResult("WARN", "Page Count", f"PDF is {page_count} pages. Ensure this is an executive/academic CV; most ATS CVs should be 1–2 pages."))
+        elif fill_ratio > 0.99:
+            results.append(CheckResult("WARN", "Page Margins / Fill", f"Content on page {page_count} touches the bottom margin. Leave a little clearance with spacing or margins."))
+        elif page_count == 1 and fill_ratio < FILL_WARN:
+            results.append(CheckResult("WARN", "Page Fill Balance", f"Unbalanced empty space: content stops {free_mm:.0f} mm above the bottom margin (text area only {fill_ratio * 100:.0f}% used). Fix with layout only—spacing, margins or font size (build_pdf.py balances this automatically). Never add, repeat or inflate content."))
+        else:
+            results.append(CheckResult("PASS", "Page Count & Fill", f"{page_count} page(s); text area ~{fill_ratio * 100:.0f}% full ({free_mm:.0f} mm free above the bottom margin)."))
 
-    # Embedded images check
-    total_images = sum(len(page.get_images(full=True)) for page in doc)
-    if total_images > 0:
-        results.append(CheckResult("FAIL", "Embedded Images", f"Detected {total_images} embedded image(s). Remove photos, logos, icons, and charts for ATS safety."))
-    else:
-        results.append(CheckResult("PASS", "Embedded Images", "0 embedded raster images detected."))
+        # Embedded images check
+        total_images = sum(len(page.get_images(full=True)) for page in doc)
+        if total_images > 0:
+            results.append(CheckResult("FAIL", "Embedded Images", f"Detected {total_images} embedded image(s). Remove photos, logos, icons, and charts for ATS safety."))
+        else:
+            results.append(CheckResult("PASS", "Embedded Images", "0 embedded raster images detected."))
 
-    # Single-column layout heuristic across all pages
-    multi_col_hits = 0
-    for page in doc:
-        pw = page.rect.width
-        mid = pw * 0.5
-        p_blocks = [b for b in page.get_text("blocks") if b[6] == 0 and str(b[4]).strip()]
-        # Multi-line narrow blocks purely on left half vs purely on right half overlapping vertically
-        left_narrow = [b for b in p_blocks if b[2] < pw * 0.52 and (b[3] - b[1]) > 24 and len(str(b[4]).splitlines()) >= 2]
-        right_narrow = [b for b in p_blocks if b[0] > pw * 0.48 and (b[3] - b[1]) > 24 and len(str(b[4]).splitlines()) >= 2]
-        for lb in left_narrow:
-            for rb in right_narrow:
-                overlap = min(lb[3], rb[3]) - max(lb[1], rb[1])
-                if overlap > 18:
-                    multi_col_hits += 1
-                    break
+        # Single-column layout heuristic across all pages
+        multi_col_hits = 0
+        for page in doc:
+            pw = page.rect.width
+            mid = pw * 0.5
+            p_blocks = [b for b in page.get_text("blocks") if b[6] == 0 and str(b[4]).strip()]
+            # Multi-line narrow blocks purely on left half vs purely on right half overlapping vertically
+            left_narrow = [b for b in p_blocks if b[2] < pw * 0.52 and (b[3] - b[1]) > 24 and len(str(b[4]).splitlines()) >= 2]
+            right_narrow = [b for b in p_blocks if b[0] > pw * 0.48 and (b[3] - b[1]) > 24 and len(str(b[4]).splitlines()) >= 2]
+            for lb in left_narrow:
+                for rb in right_narrow:
+                    overlap = min(lb[3], rb[3]) - max(lb[1], rb[1])
+                    if overlap > 18:
+                        multi_col_hits += 1
+                        break
 
-    if multi_col_hits > 0:
-        results.append(CheckResult("FAIL", "Single-Column Layout", f"Detected {multi_col_hits} side-by-side multi-line block pair(s) indicative of a two-column layout."))
-    else:
-        results.append(CheckResult("PASS", "Single-Column Layout", "Linear single-column block geometry confirmed."))
+        if multi_col_hits > 0:
+            results.append(CheckResult("FAIL", "Single-Column Layout", f"Detected {multi_col_hits} side-by-side multi-line block pair(s) indicative of a two-column layout."))
+        else:
+            results.append(CheckResult("PASS", "Single-Column Layout", "Linear single-column block geometry confirmed."))
 
-    # Spacing rhythm: the numbers behind the Gate 3 visual inspection
-    rhythm = pdf_spacing_rhythm_issues(doc)
-    if rhythm:
-        results.append(CheckResult("WARN", "Spacing Rhythm", f"{len(rhythm)} cramped gap(s): " + "; ".join(rhythm[:4]) + ". Open up the gap under titles and headings, or loosen meta.spacing_scale."))
-    else:
-        results.append(CheckResult("PASS", "Spacing Rhythm", "Clear gaps under the name, headings, titles and sub-lines, and between entries."))
+        # Spacing rhythm: the numbers behind the Gate 3 visual inspection
+        rhythm = pdf_spacing_rhythm_issues(doc)
+        if rhythm:
+            results.append(CheckResult("WARN", "Spacing Rhythm", f"{len(rhythm)} cramped gap(s): " + "; ".join(rhythm[:4]) + ". Open up the gap under titles and headings, or loosen meta.spacing_scale."))
+        else:
+            results.append(CheckResult("PASS", "Spacing Rhythm", "Clear gaps under the name, headings, titles and sub-lines, and between entries."))
 
-    # Line spacing rule: EVERY consecutive line pair on the page, whatever the section
-    line_spacing = pdf_line_spacing_violations(doc)
-    if line_spacing:
-        results.append(CheckResult("FAIL", "Line Spacing", f"{len(line_spacing)} crowded line pair(s): " + "; ".join(line_spacing[:4]) + (f"; and {len(line_spacing) - 4} more" if len(line_spacing) > 4 else "") + ". Every consecutive pair must keep the wrapped-paragraph leading, plus a small gap between separate items. Fix the shared spacing helper; never squeeze lines below it."))
-    else:
-        results.append(CheckResult("PASS", "Line Spacing", "Every consecutive line pair keeps at least the wrapped-paragraph leading, plus a small gap between separate items."))
+        # Line spacing rule: EVERY consecutive line pair on the page, whatever the section
+        line_spacing = pdf_line_spacing_violations(doc)
+        if line_spacing:
+            results.append(CheckResult("FAIL", "Line Spacing", f"{len(line_spacing)} crowded line pair(s): " + "; ".join(line_spacing[:4]) + (f"; and {len(line_spacing) - 4} more" if len(line_spacing) > 4 else "") + ". Every consecutive pair must keep the wrapped-paragraph leading, plus a small gap between separate items. Fix the shared spacing helper; never squeeze lines below it."))
+        else:
+            results.append(CheckResult("PASS", "Line Spacing", "Every consecutive line pair keeps at least the wrapped-paragraph leading, plus a small gap between separate items."))
 
-    # Course / training lists must be regular-weight bulleted lines, not restated in the summary
-    all_rows = [row for page in doc for row in page_rows(page)]
-    style, has_list, names = list_style_issues([r["text"] for r in all_rows], [r["bold"] for r in all_rows])
-    results.extend(list_section_results(full_text, style, has_list, names))
+        # Course / training lists must be regular-weight bulleted lines, not restated in the summary
+        all_rows = [row for page in doc for row in page_rows(page)]
+        style, has_list, names = list_style_issues([r["text"] for r in all_rows], [r["bold"] for r in all_rows])
+        results.extend(list_section_results(full_text, style, has_list, names))
 
-    # Clickable hyperlinks extraction
-    uris: list[str] = []
-    for page in doc:
-        for link in page.get_links():
-            uri = link.get("uri")
-            if uri:
-                uris.append(uri)
+        # Clickable hyperlinks extraction
+        uris: list[str] = []
+        for page in doc:
+            for link in page.get_links():
+                uri = link.get("uri")
+                if uri:
+                    uris.append(uri)
 
-    # Optional visual render to PNG for Gate 3 inspection
-    if render_dir is not None:
-        render_dir.mkdir(parents=True, exist_ok=True)
-        for idx, page in enumerate(doc, start=1):
-            pix = page.get_pixmap(dpi=180)
-            out_png = render_dir / f"{path.stem}_page_{idx}.png"
-            pix.save(str(out_png))
-        results.append(CheckResult("INFO", "Visual Render", f"Rendered {page_count} page PNG(s) into {render_dir}"))
-
-    doc.close()
+        # Optional visual render to PNG for Gate 3 inspection
+        if render_dir is not None:
+            render_dir.mkdir(parents=True, exist_ok=True)
+            for idx, page in enumerate(doc, start=1):
+                pix = page.get_pixmap(dpi=180)
+                out_png = render_dir / f"{path.stem}_page_{idx}.png"
+                pix.save(str(out_png))
+            results.append(CheckResult("INFO", "Visual Render", f"Rendered {page_count} page PNG(s) into {render_dir}"))
+    finally:
+        doc.close()
     return full_text, uris, results
 
 
@@ -814,9 +823,9 @@ def inspect_docx(path: Path) -> tuple[str, list[str], list[CheckResult]]:
     # Spacing rhythm and list style: the same Gate 3 measurements as for PDFs, read from paragraph formatting
     paras = [p for p in doc.paragraphs if p.text.strip()]
     rhythm = docx_spacing_rhythm_issues(paras)
-    if len(paras) > 1 and paras[0].runs and paras[1].runs:
-        name_pt = paras[0].runs[0].font.size.pt if paras[0].runs[0].font.size else 0.0
-        head_pt = paras[1].runs[0].font.size.pt if paras[1].runs[0].font.size else 0.0
+    if len(paras) > 1:
+        name_pt = _para_first_size(paras[0]) or 0.0
+        head_pt = _para_first_size(paras[1]) or 0.0
         if name_pt >= head_pt + 4 and _para_gap_pt(paras[0], paras[1]) < MIN_TITLE_SUB_GAP:
             rhythm.insert(0, f"the headline sits only {_para_gap_pt(paras[0], paras[1]):.1f}pt under the name")
     if rhythm:
@@ -872,13 +881,17 @@ def run_content_and_unicode_checks(path: Path, full_text: str, uris: list[str]) 
     ar_std = len(re.findall(r"[\u0600-\u06FF]", full_text))
     ar_pres = len(re.findall(r"[\uFB50-\uFEFF]", full_text))
 
+    unicode_issues = False
     if ligatures or repl_chars > 0:
+        unicode_issues = True
         results.append(CheckResult("FAIL", "Unicode & Ligature Purity", f"Found {len(ligatures)} ligature glyph(s) and {repl_chars} replacement char(s). Disable ligatures and re-export."))
-    elif ar_pres > 5 and ar_pres > ar_std * 0.25:
+    if ar_pres > 5 and ar_pres > ar_std * 0.25:
+        unicode_issues = True
         results.append(CheckResult("FAIL", "Arabic Unicode Encoding", f"Detected {ar_pres} Arabic Presentation Form glyph(s) vs {ar_std} standard Arabic chars. PDF Arabic text may be reversed/unsearchable."))
-    elif icons:
+    if icons:
+        unicode_issues = True
         results.append(CheckResult("WARN", "Decorative Symbols / Icons", f"Found {len(icons)} emoji/dingbat icon character(s): {''.join(sorted(set(icons)))[:10]}. Remove icons from ATS CV."))
-    else:
+    if not unicode_issues:
         results.append(CheckResult("PASS", "Unicode & Ligature Purity", "Zero broken ligatures, replacement chars, or decorative icon glyphs."))
 
     # 4. Contact info check
@@ -900,9 +913,12 @@ def run_content_and_unicode_checks(path: Path, full_text: str, uris: list[str]) 
         results.append(CheckResult("FAIL", "Contact: Phone", "No phone number found in main body text."))
 
     # 5. Hyperlink annotation & visible URL integrity
-    web_uris = [u for u in uris if u.startswith(("http://", "https://"))]
-    http_insecure = [u for u in web_uris if u.startswith("http://")]
-    if web_uris and not visible_urls:
+    unsafe_uris = [u for u in uris if not is_safe_url(u)]
+    web_uris = [u for u in uris if u.lower().startswith(("http://", "https://"))]
+    http_insecure = [u for u in web_uris if u.lower().startswith("http://")]
+    if unsafe_uris:
+        results.append(CheckResult("FAIL", "Hyperlinks & Visible URLs", f"Unsafe or invalid hyperlink URI(s): {', '.join(unsafe_uris[:4])}. Use full https://, http://, mailto:, or tel: links only."))
+    elif web_uris and not visible_urls:
         results.append(CheckResult("WARN", "Hyperlinks & Visible URLs", f"Found {len(web_uris)} clickable web link(s), but no visible URL text in body. Display clean URL text so plain-text parsers keep links."))
     elif http_insecure:
         results.append(CheckResult("WARN", "Hyperlinks", f"Prefer https:// over http:// for: {', '.join(http_insecure)}"))
@@ -1145,12 +1161,16 @@ def main() -> int:
         return 2
 
     suffix = args.cv_file.suffix.lower()
-    if suffix == ".pdf":
-        full_text, uris, struct_results = inspect_pdf(args.cv_file, args.target_pages, args.render_dir)
-    elif suffix == ".docx":
-        full_text, uris, struct_results = inspect_docx(args.cv_file)
-    else:
-        print(f"ERROR: Unsupported file type '{suffix}'. Provide .pdf or .docx.", file=sys.stderr)
+    try:
+        if suffix == ".pdf":
+            full_text, uris, struct_results = inspect_pdf(args.cv_file, args.target_pages, args.render_dir)
+        elif suffix == ".docx":
+            full_text, uris, struct_results = inspect_docx(args.cv_file)
+        else:
+            print(f"ERROR: Unsupported file type '{suffix}'. Provide .pdf or .docx.", file=sys.stderr)
+            return 2
+    except Exception as exc:
+        print(f"ERROR: Failed to read {args.cv_file}: {exc}", file=sys.stderr)
         return 2
 
     all_results = run_content_and_unicode_checks(args.cv_file, full_text, uris) + struct_results

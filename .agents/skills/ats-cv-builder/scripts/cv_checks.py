@@ -8,7 +8,29 @@ gets a document built from the information that is available.
 
 from __future__ import annotations
 
+import math
 import re
+from urllib.parse import urlparse
+
+SAFE_URL_SCHEMES = ("https", "http", "mailto", "tel")
+
+
+def is_safe_url(url: str) -> bool:
+    """True when `url` uses an allowlisted hyperlink scheme (https, http, mailto, tel)."""
+    raw = _s(url)
+    if not raw or any(ch.isspace() for ch in raw):
+        return False
+    parsed = urlparse(raw)
+    scheme = parsed.scheme.lower()
+    if scheme in ("http", "https"):
+        return bool(parsed.netloc)
+    if scheme in ("mailto", "tel"):
+        return bool(parsed.path)
+    return False
+
+
+def _is_finite_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 VAGUE_HEADLINE_TOKENS = ("candidate", "job seeker", "aspiring")
 
@@ -97,20 +119,69 @@ def structural_errors(data) -> list[str]:
             errors.append(f"'{section}' must be an array of objects.")
             continue
         for idx, item in enumerate(items, start=1):
-            bullets = item.get("bullets")
-            if bullets is not None and (not isinstance(bullets, list) or not all(isinstance(b, str) for b in bullets)):
-                errors.append(f"'{section}[{idx}].bullets' must be an array of strings.")
+            for list_field in ("bullets", "items", "technologies", "coursework"):
+                vals = item.get(list_field)
+                if vals is not None and (not isinstance(vals, list) or not all(isinstance(v, str) for v in vals)):
+                    errors.append(f"'{section}[{idx}].{list_field}' must be an array of strings.")
+            url = item.get("url")
+            if url is not None:
+                if not isinstance(url, str):
+                    errors.append(f"'{section}[{idx}].url' must be a string.")
+                elif _s(url) and not is_safe_url(url):
+                    errors.append(
+                        f"'{section}[{idx}].url' has invalid or unsafe URL '{_s(url)}' "
+                        "(use https://, http://, mailto:, or tel:)."
+                    )
+    contact = data.get("contact")
+    if isinstance(contact, dict) and "links" in contact and contact["links"] is not None:
+        links = contact["links"]
+        if not isinstance(links, list) or not all(isinstance(link, dict) for link in links):
+            errors.append("'contact.links' must be an array of objects.")
+        else:
+            for idx, link in enumerate(links, start=1):
+                url = link.get("url")
+                if url is not None:
+                    if not isinstance(url, str):
+                        errors.append(f"'contact.links[{idx}].url' must be a string.")
+                    elif _s(url) and not is_safe_url(url):
+                        errors.append(
+                            f"'contact.links[{idx}].url' has invalid or unsafe URL '{_s(url)}' "
+                            "(use https://, http://, mailto:, or tel:)."
+                        )
     meta = data.get("meta") or {}
     if isinstance(meta, dict):
         lang = meta.get("language", "en")
         if lang not in ("en", "ar"):
             errors.append(f"Unsupported meta.language '{lang}' (expected 'en' or 'ar').")
+        direction = meta.get("direction")
+        if direction is not None and direction not in ("ltr", "rtl"):
+            errors.append(f"Unsupported meta.direction '{direction}' (expected 'ltr' or 'rtl').")
         page_size = meta.get("page_size", "a4")
         if page_size not in ("a4", "letter"):
             errors.append(f"Unsupported meta.page_size '{page_size}' (expected 'a4' or 'letter').")
+        numeric_bounds = (
+            ("font_size_pt", 6.0, 24.0),
+            ("margin_mm", 5.0, 50.0),
+            ("line_spacing", 1.0, 2.0),
+            ("spacing_scale", 0.3, 4.0),
+        )
+        for field, low, high in numeric_bounds:
+            if field in meta and meta[field] is not None:
+                val = meta[field]
+                if not _is_finite_number(val) or not (low <= float(val) <= high):
+                    errors.append(f"'meta.{field}' must be a number between {low} and {high}.")
+        if "target_pages" in meta and meta["target_pages"] is not None:
+            tp = meta["target_pages"]
+            if isinstance(tp, bool) or not isinstance(tp, int) or tp < 1:
+                errors.append("'meta.target_pages' must be a positive integer.")
+        if "auto_balance" in meta and meta["auto_balance"] is not None and not isinstance(meta["auto_balance"], bool):
+            errors.append("'meta.auto_balance' must be a boolean.")
         order = meta.get("section_order")
-        if order is not None and not isinstance(order, list):
+        if order is not None and (not isinstance(order, list) or not all(isinstance(k, str) for k in order)):
             errors.append("'meta.section_order' must be an array of section keys.")
+        titles = meta.get("section_titles")
+        if titles is not None and (not isinstance(titles, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in titles.items())):
+            errors.append("'meta.section_titles' must be an object mapping section keys to strings.")
     return errors
 
 

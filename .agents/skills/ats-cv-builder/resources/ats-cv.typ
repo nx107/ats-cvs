@@ -8,7 +8,9 @@
 }
 
 #let meta = data.at("meta", default: (:))
+#if meta == none { meta = (:) }
 #let contact = data.at("contact", default: (:))
+#if contact == none { contact = (:) }
 
 #let lang = meta.at("language", default: "en")
 #let is-ar = lang == "ar"
@@ -65,6 +67,7 @@
 
 #let default-titles = if is-ar { default-titles-ar } else { default-titles-en }
 #let custom-titles = meta.at("section_titles", default: (:))
+#if custom-titles == none { custom-titles = (:) }
 
 #let section-title(key) = {
   custom-titles.at(key, default: default-titles.at(key, default: upper(key)))
@@ -188,6 +191,7 @@
 #let phone = contact.at("phone", default: "")
 #let email = contact.at("email", default: "")
 #let links = contact.at("links", default: ())
+#if links == none { links = () }
 
 // Each line of the header carries the gap that introduces it, so the header never leaves a
 // trailing gap before the first section heading.
@@ -228,7 +232,7 @@
 }
 
 #if line2-items.len() > 0 [
-  #gap("contact")
+  #if headline != "" or line1-items.len() > 0 { gap("contact") } else { v(space.at("name") * 1pt) }
   #block(width: 100%)[
     #text(size: date-size, line2-items.join([ | ]))
   ]
@@ -378,7 +382,7 @@
       if courses.len() > 0 {
         if extras.len() > 0 { gap("sub_body") } else { body-gap(sub) }
         block(width: 100%)[
-          #text(size: date-size)[#text(weight: "bold", course-label)#courses.join(", ")]
+          #text(size: date-size)[#text(weight: "bold", course-label)#courses.join(list-sep)]
         ]
       }
     }

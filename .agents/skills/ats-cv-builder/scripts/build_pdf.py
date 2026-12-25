@@ -144,7 +144,7 @@ def auto_balance(typst_bin: str, template: Path, data: dict) -> tuple[dict, str]
     left glued to an edge. If the content is too long or too short to get there, the closest
     fitting layout is delivered with an honest note; content is never added, cut or rewritten.
     """
-    meta = data.get("meta", {})
+    meta = data.get("meta") or {}
     base = {
         "data": data,
         "scale": _clamp(float(meta.get("spacing_scale", 1.0)), MIN_SCALE, MAX_SCALE),
@@ -321,7 +321,7 @@ def main() -> int:
 
     args.output_pdf.parent.mkdir(parents=True, exist_ok=True)
 
-    meta = data.get("meta", {})
+    meta = data.get("meta") or {}
     want_balance = (not args.no_balance) and meta.get("auto_balance", True) and int(meta.get("target_pages", 1)) == 1
     note = ""
     if want_balance:
