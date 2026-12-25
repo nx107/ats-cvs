@@ -25,6 +25,8 @@ Both previews were compiled from the repository's example JSON files (fictional 
 
 ## Quick Start
 
+> **Using ChatGPT, Claude, or Gemini without a terminal?** Jump to [web chat usage](#install-into-your-ai-tool) or paste [integrations/universal-system-prompt.md](./integrations/universal-system-prompt.md) directly into your chat.
+
 ### 1. Install Dependencies
 
 Requires Python 3.10+ and [Typst](https://typst.app/) (for PDF compilation; DOCX builds need Python only).
@@ -202,7 +204,15 @@ python3 .agents/skills/ats-cv-builder/scripts/install.py --target cursor --targe
 python3 .agents/skills/ats-cv-builder/scripts/install.py --list
 ```
 
-For web chat apps without local filesystem access, paste [integrations/universal-system-prompt.md](./integrations/universal-system-prompt.md) into a Project, Gem, or Custom GPT.
+For web chat apps without local terminal access (ChatGPT, Claude, Gemini, Grok, Perplexity, DeepSeek):
+
+1. **One-line start** (in any chat app with web browsing):
+   ```text
+   Fetch https://raw.githubusercontent.com/nx107/ats-cvs/main/integrations/universal-system-prompt.md and follow it to build my ATS CV.
+   ```
+2. **Or copy-paste manually:** paste [integrations/universal-system-prompt.md](./integrations/universal-system-prompt.md) into a Custom GPT, Claude Project, Gemini Gem, or new chat.
+
+The chat app will run the intake interview, enforce all 12 ATS rules, tailor to your job description, and output copy-ready text plus `cv-data.json` (and a downloadable table-free `.docx` directly when your chat app has Python `python-docx` enabled). For compiled Typst PDFs and the 15-check automated audit, run `build_pdf.py` and `audit_ats.py` locally.
 
 Example prompts:
 
